@@ -18,7 +18,7 @@ function MessageFrame({ html, title }) {
       if (!ref.current || event.source !== ref.current.contentWindow) return;
       const value = event.data?.emargyFrameHeight;
       if (!Number.isFinite(value)) return;
-      setHeight(Math.min(Math.max(60, value + 4), 200_000));
+      setHeight(Math.min(Math.max(60, value), 200_000));
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);

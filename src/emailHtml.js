@@ -47,6 +47,11 @@ function rewriteCssUrls(css, allowRemote, inlineImages, counter) {
   });
 }
 
+function sanitizeEmailCss(css, allowRemote, inlineImages, counter) {
+  return rewriteCssUrls(css, allowRemote, inlineImages, counter)
+    .replace(/\b(min-)?height\s*:\s*\d+(?:\.\d+)?vh\b/gi, '$1height:auto');
+}
+
 /**
  * Clean HTML that goes into the editor (quoted replies, pasted content):
  * no scripts, no remote images (they would load trackers while composing).
@@ -121,12 +126,12 @@ function sanitizeEmailBody(html, { allowRemote = false, inlineImages = {} } = {}
       }
     }
     if (node.hasAttribute?.('style')) {
-      node.setAttribute('style', rewriteCssUrls(node.getAttribute('style'), allowRemote, inlineImages, counter));
+      node.setAttribute('style', sanitizeEmailCss(node.getAttribute('style'), allowRemote, inlineImages, counter));
     }
   });
   DOMPurify.addHook('uponSanitizeElement', (node, data) => {
     if (data.tagName === 'style' && node.textContent) {
-      node.textContent = rewriteCssUrls(node.textContent.replace(/@import[^;]+;?/gi, ''), allowRemote, inlineImages, counter);
+      node.textContent = sanitizeEmailCss(node.textContent.replace(/@import[^;]+;?/gi, ''), allowRemote, inlineImages, counter);
     }
   });
   let body;
@@ -154,7 +159,7 @@ export function prepareEmailHtml(html, { allowRemote = false, inlineImages = {} 
   const csp = `default-src 'none'; script-src '${FRAME_REPORTER_HASH}'; style-src 'unsafe-inline'; img-src ${imageSources}; font-src data:; media-src 'none'; form-action 'none'; connect-src 'none'`;
   const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">`
     + `<base target="_blank"><style>html{overflow:hidden}body{${FRAME_BODY_CSS}}${FRAME_CSS}</style>`
-    + `</head><body>${body}<script>${FRAME_REPORTER}</script></body></html>`;
+    + `</head><body>${body}<style>html,body{height:auto!important;min-height:0!important;max-height:none!important}</style><script>${FRAME_REPORTER}</script></body></html>`;
   return { srcDoc, blockedCount: blocked };
 }
 

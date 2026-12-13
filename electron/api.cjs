@@ -25,7 +25,7 @@ const DEFAULT_SETTINGS = {
   closeToTray: true,
   startAtLogin: false,
   inboxTabs: true,
-  notifyPrimaryOnly: false,
+  notifyPrimaryOnly: true,
   notifyMode: 'all',
   notifyPreview: true,
   notifySound: true,
