@@ -8,7 +8,15 @@ const { simpleParser } = require('mailparser');
 const { isImportant, normalizeEnvelope, stripHtml } = require('./core.cjs');
 const { parseInvite } = require('./calendar.cjs');
 
-const MAX_INLINE_IMAGE = 2 * 1024 * 1024;
+const MAX_INLINE_IMAGE = 8 * 1024 * 1024;
+const IMAGE_EXT_MIME = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+};
 
 function isLoopbackHost(host = '') {
   return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(String(host).toLowerCase());
@@ -175,10 +183,19 @@ async function parseRawMessage(raw) {
   const attachments = [];
   let invite = null;
   (parsed.attachments || []).forEach((attachment, index) => {
-    const isInlineImage = attachment.contentId && /^image\//i.test(attachment.contentType || '') && attachment.size <= MAX_INLINE_IMAGE;
+    const ext = String(attachment.filename || '').split('.').pop()?.toLowerCase() || '';
+    const mime = /^image\//i.test(attachment.contentType || '') ? attachment.contentType : (IMAGE_EXT_MIME[ext] || '');
+    const isInlineImage = Boolean(mime && (attachment.contentId || attachment.contentDisposition === 'inline') && attachment.size <= MAX_INLINE_IMAGE);
     if (isInlineImage) {
-      const cid = attachment.contentId.replace(/^<|>$/g, '');
-      inlineImages[cid] = `data:${attachment.contentType};base64,${attachment.content.toString('base64')}`;
+      const dataUrl = `data:${mime};base64,${attachment.content.toString('base64')}`;
+      if (attachment.contentId) {
+        const cid = attachment.contentId.replace(/^<|>$/g, '').trim();
+        inlineImages[cid] = dataUrl;
+        inlineImages[cid.toLowerCase()] = dataUrl;
+      }
+      if (attachment.filename) {
+        inlineImages[attachment.filename.toLowerCase()] = dataUrl;
+      }
     }
     if (!invite && (/^text\/calendar/i.test(attachment.contentType || '') || /\.ics$/i.test(attachment.filename || ''))) {
       invite = parseInvite(attachment.content.toString('utf8'));

@@ -58,6 +58,15 @@ describe('prepareEmailHtml', () => {
     expect(srcDoc).not.toContain('x.example');
     expect(blockedCount).toBe(1);
   });
+
+  it('resolves case-insensitive/encoded cid: images and upgrades protocol-relative // URLs when allowed', () => {
+    const { srcDoc } = prepareEmailHtml(
+      '<img src="CID:Logo%40Bank.com"><img src="//cdn.example/banner.png">',
+      { allowRemote: true, inlineImages: { 'logo@bank.com': 'data:image/png;base64,BBBB' } },
+    );
+    expect(srcDoc).toContain('data:image/png;base64,BBBB');
+    expect(srcDoc).toContain('https://cdn.example/banner.png');
+  });
 });
 
 describe('printableEmailHtml', () => {

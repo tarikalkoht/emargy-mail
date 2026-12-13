@@ -9,18 +9,41 @@ const FORBID_TAGS = [
   'option', 'link', 'meta', 'base', 'audio', 'video', 'source', 'track', 'portal', 'noscript',
 ];
 
+function lookupCid(inlineImages, ref) {
+  if (!inlineImages) return null;
+  const raw = String(ref || '').replace(/^<|>$/g, '').trim();
+  if (!raw) return null;
+  if (inlineImages[raw]) return inlineImages[raw];
+  const lower = raw.toLowerCase();
+  if (inlineImages[lower]) return inlineImages[lower];
+  try {
+    const decoded = decodeURIComponent(raw);
+    if (inlineImages[decoded]) return inlineImages[decoded];
+    if (inlineImages[decoded.toLowerCase()]) return inlineImages[decoded.toLowerCase()];
+  } catch {
+    // malformed percent encoding
+  }
+  return null;
+}
+
+function normalizeRemoteUrl(url) {
+  const trimmed = String(url || '').trim();
+  return trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+}
+
 function rewriteCssUrls(css, allowRemote, inlineImages, counter) {
   return css.replace(CSS_URL, (match, _quote, url) => {
-    if (/^cid:/i.test(url)) {
-      const data = inlineImages[url.slice(4)];
+    const trimmed = String(url || '').trim();
+    if (/^cid:/i.test(trimmed)) {
+      const data = lookupCid(inlineImages, trimmed.slice(4));
       return data ? `url("${data}")` : 'none';
     }
-    if (REMOTE.test(url)) {
-      if (allowRemote) return match;
+    if (REMOTE.test(trimmed)) {
+      if (allowRemote) return trimmed.startsWith('//') ? `url("https:${trimmed}")` : match;
       counter.blocked += 1;
       return 'none';
     }
-    return /^data:image\//i.test(url) ? match : 'none';
+    return /^data:image\//i.test(trimmed) ? match : 'none';
   });
 }
 
@@ -61,23 +84,40 @@ function sanitizeEmailBody(html, { allowRemote = false, inlineImages = {} } = {}
       node.setAttribute('rel', 'noopener noreferrer');
     }
     if (node.tagName === 'IMG') {
-      const src = node.getAttribute('src') || '';
+      const src = (node.getAttribute('src') || '').trim();
       if (/^cid:/i.test(src)) {
-        const data = inlineImages[src.slice(4)];
+        const data = lookupCid(inlineImages, src.slice(4));
         if (data) node.setAttribute('src', data);
         else node.removeAttribute('src');
-      } else if (REMOTE.test(src) && !allowRemote) {
-        counter.blocked += 1;
-        node.removeAttribute('src');
-        node.setAttribute('data-blocked', 'true');
+      } else if (REMOTE.test(src)) {
+        if (!allowRemote) {
+          counter.blocked += 1;
+          node.removeAttribute('src');
+          node.setAttribute('data-blocked', 'true');
+        } else if (src.startsWith('//')) {
+          node.setAttribute('src', normalizeRemoteUrl(src));
+        }
       }
-      if (!allowRemote) node.removeAttribute('srcset');
+      if (!allowRemote) {
+        node.removeAttribute('srcset');
+      } else if (node.hasAttribute('srcset')) {
+        const fixed = node.getAttribute('srcset').replace(/(^|,\s*)\/\//g, '$1https://');
+        node.setAttribute('srcset', fixed);
+      }
     }
     if (node.hasAttribute?.('background')) {
-      const value = node.getAttribute('background');
-      if (REMOTE.test(value) && !allowRemote) {
-        counter.blocked += 1;
-        node.removeAttribute('background');
+      const value = (node.getAttribute('background') || '').trim();
+      if (/^cid:/i.test(value)) {
+        const data = lookupCid(inlineImages, value.slice(4));
+        if (data) node.setAttribute('background', data);
+        else node.removeAttribute('background');
+      } else if (REMOTE.test(value)) {
+        if (!allowRemote) {
+          counter.blocked += 1;
+          node.removeAttribute('background');
+        } else if (value.startsWith('//')) {
+          node.setAttribute('background', normalizeRemoteUrl(value));
+        }
       }
     }
     if (node.hasAttribute?.('style')) {
