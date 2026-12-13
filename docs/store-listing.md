@@ -30,13 +30,13 @@ Made for busy inboxes
 • Full Arabic and English interface, with right-to-left support, plus light and dark themes.
 
 Optional assistant
-Translate, summarize or draft a reply with the Claude or ChatGPT (Codex) app you already use, under your own subscription. Text is sent only when you press a button.
+Translate, summarize or draft a reply with the Claude or ChatGPT (Codex) app you already use, your own Gemini or OpenAI key, or a local Ollama model on your PC. Text is sent only when you press a button.
 
 Works with Gmail (app password), Outlook.com, Hotmail and Microsoft 365 (Sign in with Microsoft), and any IMAP/SMTP mailbox, such as cPanel hosting.
 
 Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**What's new in this version:** Smaller, faster Tauri 2 desktop shell (-70% size, seamless upgrade from 0.12); inline PDF & image attachment previews; per-project Contacts page; optional Gemini, OpenAI, and local Ollama AI providers; encrypted SQLite FTS5 search; rename & recolor projects + Arabic RTL polish; encrypted portable backup & restore; calendar invitations (.ics); reply templates; mail rules; and an optional local MCP server.
+**What's new in this version:** A faster, lighter Emargy Mail: rebuilt on Tauri 2 (about 70% smaller, much quicker startup), with all your data carried over automatically. New: a Contacts page per project with CSV and vCard import/export; mail merge to send personalised messages to a list; a new signature editor (card builder, visual and HTML) with signatures per address; inline previews of PDF and image attachments; encrypted full-text search; optional Gemini, OpenAI and local Ollama assistants; encrypted backup and restore; meeting invitations (.ics) with Accept/Maybe/Decline; reply templates and mail rules; rename and recolor projects; an optional local MCP server for AI agents; better Arabic right-to-left layout; and many fixes to spam marking, links and images.
 
 **Features (one per line):**
 - Projects that group mailboxes by client or business
@@ -82,13 +82,13 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 • واجهة عربية وإنجليزية كاملة من اليمين لليسار، ووضع فاتح وداكن.
 
 مساعد اختياري
-ترجم أو لخّص أو اكتب رداً بتطبيق Claude أو ChatGPT (Codex) الموجود عندك وباشتراكك أنت. لا يُرسل أي نص إلا حين تضغط الزر.
+ترجم أو لخّص أو اكتب رداً بتطبيق Claude أو ChatGPT (Codex) الموجود عندك، أو بمفتاحك الخاص من Gemini أو OpenAI، أو بنموذج Ollama محلي على جهازك. لا يُرسل أي نص إلا حين تضغط الزر.
 
 يعمل مع Gmail (كلمة مرور التطبيق)، وOutlook.com وHotmail وMicrosoft 365 (تسجيل الدخول بمايكروسوفت)، وأي بريد IMAP/SMTP مثل استضافات cPanel.
 
 مفتوح المصدر بترخيص AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**ما الجديد:** انتقال إلى بيئة Tauri 2 الأخف والأصغر حجماً (-70% مع حفظ كل بياناتك تلقائياً)؛ معاينة المرفقات (PDF والصور) داخل التطبيق؛ صفحة جهات الاتصال لكل مشروع؛ دعم مزودي AI اختياريين (Gemini وOpenAI وOllama المحلي)؛ بحث SQLite FTS5 مشفّر؛ تعديل اسم ولون المشاريع وتحسينات العربية؛ النسخ الاحتياطي المشفّر؛ دعوات الاجتماعات (.ics)؛ قوالب الردود؛ قواعد البريد؛ وخادم MCP محلي اختياري.
+**ما الجديد:** إيمارجي ميل أسرع وأخف: أعدنا بناءه على Tauri 2 فصار أصغر بنحو 70% ويفتح أسرع بكثير، مع نقل كل بياناتك تلقائياً. الجديد: صفحة جهات اتصال لكل مشروع مع الاستيراد والتصدير بصيغة CSV وvCard؛ الدمج البريدي لإرسال رسائل مخصّصة لقائمة؛ محرر تواقيع جديد (بطاقة، ومرئي، وHTML) مع توقيع لكل عنوان؛ معاينة مرفقات PDF والصور داخل البرنامج؛ بحث كامل مشفّر؛ مساعد اختياري عبر Gemini أو OpenAI أو Ollama المحلي؛ نسخ احتياطي واسترداد مشفّر؛ دعوات الاجتماعات (.ics) مع قبول/ربما/رفض؛ قوالب الردود وقواعد البريد؛ تعديل اسم ولون المشاريع؛ خادم MCP محلي اختياري لوكلاء الذكاء الاصطناعي؛ تحسين اتجاه العربية من اليمين لليسار؛ وإصلاحات كثيرة في تمييز السبام والروابط والصور.
 
 **الميزات:**
 - مشاريع تجمع صناديق البريد حسب العميل أو الشركة
