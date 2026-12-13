@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, Archive, BellOff, BellRing, Calendar, Check, ChevronDown, Download, ExternalLink, FileText, Flag, Forward, FolderInput, HelpCircle, ImageOff, Languages, LoaderCircle, Mail, MailOpen, MapPin, Paperclip, Printer, Reply, ReplyAll, ShieldAlert, ShieldCheck, Sparkles, Trash2, X,
+  AlarmClock, Archive, BellOff, BellRing, Calendar, Check, ChevronDown, Download, ExternalLink, Eye, FileText, Flag, Forward, FolderInput, HelpCircle, ImageOff, Languages, LoaderCircle, Mail, MailOpen, MapPin, Paperclip, Printer, Reply, ReplyAll, ShieldAlert, ShieldCheck, Sparkles, Trash2, X,
 } from 'lucide-react';
 import { DeliveryBadge, TrustBadge } from './MessageList';
 import AiPanel from './AiPanel';
@@ -95,7 +95,43 @@ function InviteCard({ message, t, language, onRespond }) {
   );
 }
 
-function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe, onRespondInvite }) {
+const PREVIEWABLE_RE = /\.(png|jpe?g|gif|webp|pdf)$/i;
+function isPreviewableAttachment(attachment) {
+  return PREVIEWABLE_RE.test(attachment?.filename || '');
+}
+
+function AttachmentPreviewModal({ preview, loading, t, onClose, onSave }) {
+  const [blobUrl, setBlobUrl] = useState(null);
+  useEffect(() => {
+    if (!preview || preview.contentType !== 'application/pdf') { setBlobUrl(null); return undefined; }
+    const bin = atob(preview.dataBase64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    setBlobUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [preview]);
+
+  return (
+    <Modal title={preview?.filename || t('preview')} onClose={onClose} width="860px">
+      <div className="modal-body attachment-preview-body">
+        {loading && <div className="pane-empty"><LoaderCircle className="spin" size={26} /></div>}
+        {!loading && preview && preview.contentType.startsWith('image/') && (
+          <img className="preview-image" src={`data:${preview.contentType};base64,${preview.dataBase64}`} alt={preview.filename} />
+        )}
+        {!loading && preview && preview.contentType === 'application/pdf' && blobUrl && (
+          <iframe className="preview-pdf" src={blobUrl} title={preview.filename} />
+        )}
+        <div className="modal-actions">
+          <button className="button ghost" onClick={onClose}>{t('close')}</button>
+          <button className="button primary" onClick={onSave}><Download size={15} />{t('download')}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe, onRespondInvite, onPreviewAttachment }) {
   const [showOnce, setShowOnce] = useState(false);
   const [details, setDetails] = useState(false);
   const content = message.content;
@@ -172,11 +208,33 @@ function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onT
       </div>
       {!!content.attachments?.length && (
         <div className="attachment-strip">
-          {content.attachments.map((attachment) => (
-            <button key={attachment.index} className="file-pill" onClick={() => window.emargy.saveAttachment({ messageId: message.id, index: attachment.index })} title={t('download')}>
-              <FileText size={15} /><span dir="auto">{attachment.filename}</span><small>{formatSize(attachment.size)}</small><Download size={14} />
-            </button>
-          ))}
+          {content.attachments.map((attachment) => {
+            const canPreview = isPreviewableAttachment(attachment);
+            return (
+              <span key={attachment.index} className="file-pill-group">
+                <button
+                  className="file-pill"
+                  onClick={() => (canPreview
+                    ? onPreviewAttachment(message.id, attachment)
+                    : window.emargy.saveAttachment({ messageId: message.id, index: attachment.index }))}
+                  title={canPreview ? t('preview') : t('download')}
+                >
+                  <FileText size={15} /><span dir="auto">{attachment.filename}</span><small>{formatSize(attachment.size)}</small>
+                  {canPreview ? <Eye size={14} /> : <Download size={14} />}
+                </button>
+                {canPreview && (
+                  <button
+                    className="icon-button quiet tiny"
+                    onClick={() => window.emargy.saveAttachment({ messageId: message.id, index: attachment.index })}
+                    title={t('download')}
+                    aria-label={t('download')}
+                  >
+                    <Download size={14} />
+                  </button>
+                )}
+              </span>
+            );
+          })}
         </div>
       )}
     </article>
@@ -234,6 +292,7 @@ export default function ThreadView({ t, language, thread, loading, project, acco
   const [remindOpen, setRemindOpen] = useState(false);
   const [unsubscribing, setUnsubscribing] = useState(null); // message waiting for confirmation
   const [leaving, setLeaving] = useState(false);
+  const [previewState, setPreviewState] = useState(null); // { messageId, index, loading, data }
   const errorText = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
   /** One message, with its headers, through the system print dialog (or Save as PDF). */
@@ -368,7 +427,7 @@ export default function ThreadView({ t, language, thread, loading, project, acco
       </div>
       <div className="thread-scroll">
         <header className="thread-head">
-          <h1 dir="auto">{last.content.subject || t('noSubject')}</h1>
+          <h1><span dir="auto">{last.content.subject || t('noSubject')}</span></h1>
           <div className="thread-meta">
             {project && <span className="project-tag" style={{ '--project': project.color }}>{project.name}</span>}
             {account && <span className="account-tag">{account.email}</span>}
@@ -392,6 +451,16 @@ export default function ThreadView({ t, language, thread, loading, project, acco
               onTranslate={(m) => translate(m)}
               onPrint={printMessage}
               onUnsubscribe={setUnsubscribing}
+              onPreviewAttachment={async (messageId, attachment) => {
+                setPreviewState({ messageId, index: attachment.index, loading: true, data: null });
+                try {
+                  const data = await window.emargy.previewAttachment({ messageId, index: attachment.index });
+                  setPreviewState({ messageId, index: attachment.index, loading: false, data });
+                } catch (error) {
+                  setPreviewState(null);
+                  onToast(errorText(error), 'error');
+                }
+              }}
               onRespondInvite={async (messageId, status) => {
                 try {
                   const res = await window.emargy.respondInvite({ messageId, status });
@@ -435,6 +504,15 @@ export default function ThreadView({ t, language, thread, loading, project, acco
           </Modal>
         );
       })()}
+      {previewState && (
+        <AttachmentPreviewModal
+          preview={previewState.data}
+          loading={previewState.loading}
+          t={t}
+          onClose={() => setPreviewState(null)}
+          onSave={() => window.emargy.saveAttachment({ messageId: previewState.messageId, index: previewState.index })}
+        />
+      )}
     </div>
   );
 }

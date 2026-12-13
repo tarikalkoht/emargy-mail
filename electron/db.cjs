@@ -120,6 +120,38 @@ function searchText(header) {
   return normalizeSearch([header.subject, header.from, header.to, header.cc, header.preview].filter(Boolean).join(' '));
 }
 
+function splitSearchWords(text) {
+  const words = normalizeSearch(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return [...new Set(words)].slice(0, 50);
+}
+
+/**
+ * Privacy-preserving HMAC-blinded tokens for SQLite FTS5.
+ * Stores keyed hashes (never plaintext words) in messages_fts so search runs in
+ * indexed SQLite FTS5 while keeping zero readable text on disk.
+ */
+function blindToken(vault, kind, value, cache = null) {
+  const cacheKey = `${kind}:${value}`;
+  if (cache && cache.has(cacheKey)) return cache.get(cacheKey);
+  const token = kind + crypto.createHmac('sha256', vault.key).update(cacheKey).digest().subarray(0, 6).toString('hex');
+  if (cache && cache.size < 100_000) cache.set(cacheKey, token);
+  return token;
+}
+
+function ftsTokensForHeader(vault, header, cache = null) {
+  const words = splitSearchWords(searchText(header));
+  if (!words.length) return '';
+  const tokens = new Set();
+  for (const word of words) {
+    tokens.add(blindToken(vault, 'w', word, cache));
+    const maxP = Math.min(word.length, 8);
+    for (let len = 2; len <= maxP; len += 1) {
+      tokens.add(blindToken(vault, 'p', word.slice(0, len), cache));
+    }
+  }
+  return [...tokens].join(' ');
+}
+
 /** Split an address list on commas/semicolons that are outside quotes and <…>. */
 function parseAddressList(value = '') {
   const parts = [];
@@ -193,6 +225,38 @@ class Database {
     if (!columns('messages').has('delivery')) this.db.exec("ALTER TABLE messages ADD COLUMN delivery TEXT NOT NULL DEFAULT ''");
     this.db.exec('CREATE INDEX IF NOT EXISTS messages_thread ON messages (thread_key)');
     this.db.exec('CREATE INDEX IF NOT EXISTS messages_remote ON messages (account_id, remote_id)');
+    this.db.exec('CREATE INDEX IF NOT EXISTS messages_folder_date ON messages (folder_id, date DESC)');
+    this.db.exec('CREATE INDEX IF NOT EXISTS messages_project_date ON messages (project_id, date DESC)');
+    this.db.exec('CREATE INDEX IF NOT EXISTS messages_account_date ON messages (account_id, date DESC)');
+    this.db.exec('CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(message_id UNINDEXED, tokens, tokenize=ascii)');
+  }
+
+  upsertFts(id, header) {
+    this.db.prepare('DELETE FROM messages_fts WHERE message_id = ?').run(id);
+    const tokens = ftsTokensForHeader(this.vault, header);
+    if (tokens) this.db.prepare('INSERT INTO messages_fts (message_id, tokens) VALUES (?, ?)').run(id, tokens);
+  }
+
+  deleteFts(id) {
+    this.db.prepare('DELETE FROM messages_fts WHERE message_id = ?').run(id);
+  }
+
+  searchFts(query) {
+    const words = splitSearchWords(query);
+    if (!words.length) return null;
+    const matchExpr = [];
+    const shortWords = [];
+    for (const word of words) {
+      if (word.length === 1) shortWords.push(word);
+      else if (word.length <= 8) matchExpr.push(blindToken(this.vault, 'p', word));
+      else matchExpr.push(blindToken(this.vault, 'w', word));
+    }
+    let ids = null;
+    if (matchExpr.length) {
+      const rows = this.db.prepare('SELECT message_id FROM messages_fts WHERE tokens MATCH ?').all(matchExpr.join(' '));
+      ids = new Set(rows.map((r) => r.message_id));
+    }
+    return { ids, shortWords };
   }
 
   close() {
@@ -328,6 +392,7 @@ class Database {
 
   deleteAccount(id) {
     this.transaction(() => {
+      this.db.prepare('DELETE FROM messages_fts WHERE message_id IN (SELECT id FROM messages WHERE account_id = ?)').run(id);
       this.db.prepare('DELETE FROM messages WHERE account_id = ?').run(id);
       this.db.prepare('DELETE FROM folders WHERE account_id = ?').run(id);
       this.db.prepare('DELETE FROM drafts WHERE account_id = ?').run(id);
@@ -414,6 +479,7 @@ class Database {
   }
 
   resetFolder(id) {
+    this.db.prepare('DELETE FROM messages_fts WHERE message_id IN (SELECT id FROM messages WHERE folder_id = ?)').run(id);
     this.db.prepare('DELETE FROM messages WHERE folder_id = ?').run(id);
     this.db.prepare('UPDATE folders SET uid_validity = NULL, last_uid = 0, older_done = 0, floor_uid = 0 WHERE id = ?').run(id);
     for (const [key, header] of this.headers) if (header.folderId === id) this.headers.delete(key);
@@ -424,11 +490,26 @@ class Database {
   loadHeaderCache() {
     this.loadSenderRules();
     this.headers = new Map();
+    const sorted = [];
     const rows = this.db.prepare(`SELECT m.id, m.account_id, m.project_id, m.folder_id, m.uid, m.date, m.seen, m.flagged,
       m.important, m.has_attachments, m.size, m.header, m.thread_key, m.trust, m.ai_important, m.ai_note, m.ai_checked, m.category, m.category_locked, m.remote_id, m.delivery, m.raw IS NOT NULL AS cached, f.role
-      FROM messages m JOIN folders f ON f.id = m.folder_id`).all();
-    for (const row of rows) this.cacheHeader(row);
-    this.sortHeaders();
+      FROM messages m JOIN folders f ON f.id = m.folder_id ORDER BY m.date DESC`).all();
+    for (const row of rows) sorted.push(this.cacheHeader(row));
+    this.sorted = sorted;
+    // One-time FTS5 backfill for databases created before 0.14.0
+    if (sorted.length) {
+      const hasFts = this.db.prepare('SELECT 1 FROM messages_fts LIMIT 1').get();
+      if (!hasFts) {
+        const ins = this.db.prepare('INSERT INTO messages_fts (message_id, tokens) VALUES (?, ?)');
+        const tokenCache = new Map();
+        this.transaction(() => {
+          for (const entry of sorted) {
+            const tokens = ftsTokensForHeader(this.vault, entry, tokenCache);
+            if (tokens) ins.run(entry.id, tokens);
+          }
+        });
+      }
+    }
   }
 
   cacheHeader(row) {
@@ -461,7 +542,6 @@ class Database {
     entry.remoteId = row.remote_id || null;
     entry.delivery = row.delivery || '';
     this.applySenderRule(entry);
-    entry.search = searchText(entry);
     this.headers.set(row.id, entry);
     return entry;
   }
@@ -566,6 +646,8 @@ class Database {
         SELECT ?, account_id, project_id, ?, ?, date, seen, flagged, important, has_attachments, size, header, raw,
         thread_key, trust, ai_important, ai_checked, ai_note, category, category_locked, remote_id, delivery FROM messages WHERE id = ?`).run(newId, target.id, uid, id);
       this.db.prepare('DELETE FROM messages WHERE id = ?').run(id);
+      this.deleteFts(id);
+      this.upsertFts(newId, header);
     });
     this.headers.delete(id);
     this.headers.set(newId, { ...header, id: newId, folderId: target.id, folderRole: target.role, uid });
@@ -627,7 +709,11 @@ class Database {
         };
         const result = insert.run(row.id, row.account_id, row.project_id, row.folder_id, row.uid, row.date, row.seen, row.flagged,
           row.important, row.has_attachments, row.size, row.header, row.thread_key, row.trust, row.category, row.remote_id, row.raw, row.delivery);
-        if (result.changes) added.push(this.cacheHeader({ ...row, cached: row.raw ? 1 : 0, role: folder.role }));
+        if (result.changes) {
+          const entry = this.cacheHeader({ ...row, cached: row.raw ? 1 : 0, role: folder.role });
+          this.upsertFts(row.id, entry);
+          added.push(entry);
+        }
       }
     });
     this.sortHeaders();
@@ -646,6 +732,7 @@ class Database {
         const cached = this.headers.get(row.id);
         if (!state) {
           remove.run(row.id);
+          this.deleteFts(row.id);
           this.headers.delete(row.id);
           changed = true;
         } else if (cached && (cached.read !== state.seen || cached.flagged !== state.flagged)) {
@@ -681,7 +768,7 @@ class Database {
       id,
     );
     header.cached = true;
-    header.search = searchText(header);
+    this.upsertFts(id, header);
   }
 
   /** Re-check trust once the full message (with every header) is available. */
@@ -744,6 +831,7 @@ class Database {
 
   deleteMessage(id) {
     this.db.prepare('DELETE FROM messages WHERE id = ?').run(id);
+    this.deleteFts(id);
     this.headers.delete(id);
     this.sortHeaders();
   }
@@ -920,7 +1008,7 @@ class Database {
   listMessages({ projectId = 'all', accountId = 'all', folderId = null, folderRole = 'inbox', filter = 'all', query = '', offset = 0, limit = 200, threaded = true, category = '' } = {}) {
     const needle = String(query || '').trim().toLowerCase();
     const serverHits = needle ? this.searchHits?.get(needle) : null;
-    const wordsMatch = searchMatcher(needle);
+    const fts = needle ? this.searchFts(needle) : null;
     // Tabs only make sense for an inbox that is not being searched.
     const folderIsInbox = folderId ? this.getFolder(folderId)?.role === 'inbox' : folderRole === 'inbox';
     const tabbed = Boolean(folderIsInbox && !needle && CATEGORIES.includes(category));
@@ -938,7 +1026,14 @@ class Database {
       if (filter === 'spam' && !['spam', 'suspicious'].includes(m.trust)) return false;
       if (filter === 'flagged' && !m.flagged) return false;
       if (filter === 'attachments' && !m.hasAttachments) return false;
-      return !wordsMatch || wordsMatch(m.search) || Boolean(serverHits?.has(m.id));
+      if (!fts) return true;
+      if (serverHits?.has(m.id)) return true;
+      if (fts.ids && !fts.ids.has(m.id)) return false;
+      if (fts.shortWords.length) {
+        const hay = searchText(m);
+        if (!fts.shortWords.every((w) => hay.includes(w))) return false;
+      }
+      return true;
     });
     let matches = all;
     if (tabbed) {
@@ -1008,12 +1103,98 @@ class Database {
   }
 
   // Contacts (derived from synced headers; never stored separately) -------------
+  listSavedContacts() {
+    return this.getSecret('contacts') || [];
+  }
+
+  saveContact(input) {
+    const email = String(input?.email || '').trim().toLowerCase().slice(0, 320);
+    if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new Error('Email address is not valid.');
+    const list = this.listSavedContacts();
+    const id = input?.id ? String(input.id).slice(0, 64) : this.id();
+    const entry = {
+      id,
+      projectId: String(input?.projectId || 'all').slice(0, 64),
+      name: String(input?.name || '').trim().slice(0, 120),
+      email,
+      company: String(input?.company || '').trim().slice(0, 120),
+      phone: String(input?.phone || '').trim().slice(0, 60),
+      notes: String(input?.notes || '').trim().slice(0, 500),
+      updatedAt: Date.now(),
+    };
+    const index = list.findIndex((c) => c.id === id);
+    if (index >= 0) list[index] = entry;
+    else list.push(entry);
+    this.setSecret('contacts', list);
+    return entry;
+  }
+
+  deleteContact(id) {
+    const target = String(id || '').slice(0, 64);
+    const list = this.listSavedContacts().filter((c) => c.id !== target);
+    this.setSecret('contacts', list);
+  }
+
+  /** Saved contacts plus recently seen addresses from mail headers, optionally filtered by project and query. */
+  listAllContacts({ projectId = 'all', query = '' } = {}) {
+    const folded = normalizeSearch(query);
+    const needle = String(query || '').trim().toLowerCase();
+    const saved = this.listSavedContacts()
+      .filter((c) => projectId === 'all' || c.projectId === projectId || c.projectId === 'all')
+      .map((c) => ({ ...c, saved: true }));
+    const savedEmails = new Set(saved.map((c) => c.email.toLowerCase()));
+
+    const discovered = new Map();
+    const limitScan = Math.min(this.sorted.length, 4000);
+    for (let i = 0; i < limitScan; i += 1) {
+      const message = this.sorted[i];
+      if (projectId !== 'all' && message.projectId !== projectId) continue;
+      for (const field of [message.from, message.to, message.cc]) {
+        for (const contact of parseAddressList(field)) {
+          if (savedEmails.has(contact.address)) continue;
+          const entry = discovered.get(contact.address) || {
+            id: `seen:${contact.address}`,
+            projectId: message.projectId,
+            email: contact.address,
+            name: '',
+            company: '',
+            phone: '',
+            notes: '',
+            saved: false,
+            score: 0,
+          };
+          entry.score += message.folderRole === 'sent' ? 3 : 1;
+          if (!entry.name && contact.name) entry.name = contact.name;
+          discovered.set(contact.address, entry);
+        }
+      }
+    }
+
+    const matches = (c) => {
+      if (!needle) return true;
+      return c.email.toLowerCase().includes(needle)
+        || normalizeSearch(`${c.name} ${c.company} ${c.phone} ${c.notes}`).includes(folded);
+    };
+    const savedList = saved.filter(matches).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+    const seenList = [...discovered.values()]
+      .filter(matches)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 120)
+      .map(({ score, ...rest }) => rest);
+    return { saved: savedList, discovered: seenList };
+  }
+
   searchContacts(query, limit = 8) {
     const needle = String(query || '').trim().toLowerCase();
     if (!needle) return [];
     const folded = normalizeSearch(needle);
     const contacts = new Map();
-    for (const message of this.sorted) {
+    for (const saved of this.listSavedContacts()) {
+      contacts.set(saved.email.toLowerCase(), { address: saved.email.toLowerCase(), name: saved.name || '', score: 1000 });
+    }
+    const limitScan = Math.min(this.sorted.length, 4000);
+    for (let i = 0; i < limitScan; i += 1) {
+      const message = this.sorted[i];
       for (const field of [message.from, message.to, message.cc]) {
         for (const contact of parseAddressList(field)) {
           const entry = contacts.get(contact.address) || { address: contact.address, name: '', score: 0 };

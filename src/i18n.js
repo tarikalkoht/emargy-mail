@@ -399,6 +399,12 @@ export const translations = {
     mcpAllowDraftsHint: 'Drafts appear in your Drafts folder and are never sent automatically.',
     mcpEndpoint: 'Endpoint', mcpToken: 'Bearer token', mcpCopyConfig: 'Copy MCP JSON config', mcpRotateToken: 'Rotate token',
     mcpRunning: 'Running on 127.0.0.1', mcpStopped: 'Stopped',
+    preview: 'Preview',
+    contacts: 'Contacts', contactsHint: 'People you save per project, plus addresses seen in your mail. Everything stays encrypted on this computer.',
+    newContact: 'Add contact', saveContact: 'Save to contacts', savedContacts: 'Saved contacts', recentFromMail: 'Recent from mail',
+    searchContacts: 'Search contacts', contactName: 'Name', contactCompany: 'Company / role', contactPhone: 'Phone', contactNotes: 'Notes',
+    noContacts: 'No contacts yet', noContactsHint: 'Add contacts per project, or save people directly from your recent mail.',
+    aiNotConfigured: 'not set up', aiOllamaUrl: 'Ollama URL', aiModel: 'Model', aiApiKey: 'API key (encrypted locally)',
   },
   ar: {
     updateBarReady: 'الإصدار {version} جاهز. نُزّل وتم التحقق من توقيعه.',
@@ -800,6 +806,12 @@ export const translations = {
     mcpAllowDraftsHint: 'تظهر المسودات في مجلد المسودات ولا تُرسل تلقائياً أبداً.',
     mcpEndpoint: 'العنوان المحلي', mcpToken: 'رمز الوصول (Bearer)', mcpCopyConfig: 'نسخ إعداد MCP JSON', mcpRotateToken: 'تغيير الرمز',
     mcpRunning: 'يعمل على 127.0.0.1', mcpStopped: 'متوقف',
+    preview: 'معاينة',
+    contacts: 'جهات الاتصال', contactsHint: 'الأشخاص المحفوظون لكل مشروع، بالإضافة إلى العناوين الظاهرة في بريدك. كل شيء محفوظ مشفّراً على جهازك.',
+    newContact: 'إضافة جهة اتصال', saveContact: 'حفظ في جهات الاتصال', savedContacts: 'جهات الاتصال المحفوظة', recentFromMail: 'ظهرت حديثاً في البريد',
+    searchContacts: 'ابحث في جهات الاتصال', contactName: 'الاسم', contactCompany: 'الشركة / الصفة', contactPhone: 'الهاتف', contactNotes: 'ملاحظات',
+    noContacts: 'لا توجد جهات اتصال بعد', noContactsHint: 'أضف جهات اتصال لكل مشروع أو احفظ عناوين من بريدك الأخير.',
+    aiNotConfigured: 'غير مُعدّ', aiOllamaUrl: 'عنوان Ollama المحلي', aiModel: 'النموذج (Model)', aiApiKey: 'مفتاح API (مشفّر محلياً)',
   },
 };
 

@@ -65,22 +65,97 @@ function UpdateSetting({ t, enabled, onChange }) {
   );
 }
 
-function AiSetting({ t, value, onChange }) {
+function AiSetting({ t, value, onChange, onToast }) {
   const [tools, setTools] = useState([]);
-  useEffect(() => { api.aiStatus().then(setTools).catch(() => setTools([])); }, []);
+  const [cfg, setCfg] = useState(null);
+  const [geminiKey, setGeminiKey] = useState('');
+  const [openaiKey, setOpenaiKey] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const reload = () => {
+    api.aiStatus().then(setTools).catch(() => setTools([]));
+    api.aiConfig?.().then(setCfg).catch(() => {});
+  };
+  useEffect(() => { reload(); }, []);
+
   const installed = tools.filter((tool) => tool.available);
+  const saveCfg = async (extra = {}) => {
+    if (!cfg) return;
+    setSaving(true);
+    try {
+      const payload = {
+        ollamaUrl: cfg.ollamaUrl,
+        ollamaModel: cfg.ollamaModel,
+        geminiModel: cfg.geminiModel,
+        openaiModel: cfg.openaiModel,
+        ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
+        ...(openaiKey.trim() ? { openaiApiKey: openaiKey.trim() } : {}),
+        ...extra,
+      };
+      const updated = await api.saveAiConfig(payload);
+      setCfg(updated);
+      setGeminiKey('');
+      setOpenaiKey('');
+      api.aiStatus().then(setTools).catch(() => {});
+      onToast?.(t('saved'));
+    } catch (error) {
+      onToast?.(errorText(error), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
-    <div className="setting-row">
-      <span>
-        <strong>{t('aiAssistant')}</strong>
-        <small>{t('aiSettingHint')}</small>
-        <small>{installed.length ? t('aiInstalled', { names: installed.map((tool) => tool.label).join('، ') }) : t('aiNoneInstalled')}</small>
-      </span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('aiAssistant')}>
-        <option value="auto">{t('aiAuto')}</option>
-        {tools.map((tool) => <option key={tool.id} value={tool.id} disabled={!tool.available}>{tool.available ? tool.label : `${tool.label} — ${t('aiNotInstalled')}`}</option>)}
-        <option value="off">{t('off')}</option>
-      </select>
+    <div className="setting-block ai-setting-block">
+      <div className="setting-row">
+        <span>
+          <strong>{t('aiAssistant')}</strong>
+          <small>{t('aiSettingHint')}</small>
+          <small>{installed.length ? t('aiInstalled', { names: installed.map((tool) => tool.label).join('، ') }) : t('aiNoneInstalled')}</small>
+        </span>
+        <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('aiAssistant')}>
+          <option value="auto">{t('aiAuto')}</option>
+          {tools.map((tool) => (
+            <option key={tool.id} value={tool.id} disabled={!tool.available && ['claude', 'codex'].includes(tool.id)}>
+              {tool.available ? tool.label : `${tool.label} — ${t('aiNotConfigured')}`}
+            </option>
+          ))}
+          <option value="off">{t('off')}</option>
+        </select>
+      </div>
+      {cfg && ['ollama', 'gemini', 'openai'].includes(value) && (
+        <div className="ai-provider-config">
+          {value === 'ollama' && (
+            <div className="card-grid">
+              <label className="field"><span>{t('aiOllamaUrl')}</span><input dir="ltr" value={cfg.ollamaUrl} onChange={(e) => setCfg({ ...cfg, ollamaUrl: e.target.value })} placeholder="http://127.0.0.1:11434" /></label>
+              <label className="field"><span>{t('aiModel')}</span><input dir="ltr" value={cfg.ollamaModel} onChange={(e) => setCfg({ ...cfg, ollamaModel: e.target.value })} placeholder="llama3.2 / qwen2.5" /></label>
+            </div>
+          )}
+          {value === 'gemini' && (
+            <div className="card-grid">
+              <label className="field">
+                <span>{t('aiApiKey')} {cfg.hasGeminiKey && <small className="muted">({t('saved')})</small>}</span>
+                <input type="password" dir="ltr" autoComplete="new-password" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)} placeholder={cfg.hasGeminiKey ? '••••••••' : 'AIza…'} />
+              </label>
+              <label className="field"><span>{t('aiModel')}</span><input dir="ltr" value={cfg.geminiModel} onChange={(e) => setCfg({ ...cfg, geminiModel: e.target.value })} placeholder="gemini-2.5-flash" /></label>
+            </div>
+          )}
+          {value === 'openai' && (
+            <div className="card-grid">
+              <label className="field">
+                <span>{t('aiApiKey')} {cfg.hasOpenaiKey && <small className="muted">({t('saved')})</small>}</span>
+                <input type="password" dir="ltr" autoComplete="new-password" value={openaiKey} onChange={(e) => setOpenaiKey(e.target.value)} placeholder={cfg.hasOpenaiKey ? '••••••••' : 'sk-…'} />
+              </label>
+              <label className="field"><span>{t('aiModel')}</span><input dir="ltr" value={cfg.openaiModel} onChange={(e) => setCfg({ ...cfg, openaiModel: e.target.value })} placeholder="gpt-4o-mini" /></label>
+            </div>
+          )}
+          <div className="security-actions">
+            <button type="button" className="button primary small" disabled={saving} onClick={() => saveCfg()}><Check size={14} />{t('save')}</button>
+            {value === 'gemini' && cfg.hasGeminiKey && <button type="button" className="button ghost small danger-text" disabled={saving} onClick={() => saveCfg({ geminiApiKey: null })}>{t('remove')}</button>}
+            {value === 'openai' && cfg.hasOpenaiKey && <button type="button" className="button ghost small danger-text" disabled={saving} onClick={() => saveCfg({ openaiApiKey: null })}>{t('remove')}</button>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -233,7 +308,7 @@ function General({ t, state, setState, language, onToast }) {
       <Toggle label={t('inboxTabs')} hint={t('inboxTabsHint')} checked={s.inboxTabs !== false} onChange={(v) => update({ inboxTabs: v })} />
       <Toggle label={t('closeToTray')} hint={t('closeToTrayHint')} checked={s.closeToTray !== false} onChange={(v) => update({ closeToTray: v })} />
       {info && !info.store && !info.portable && <Toggle label={t('startAtLogin')} hint={t('startAtLoginHint')} checked={Boolean(s.startAtLogin)} onChange={(v) => update({ startAtLogin: v })} />}
-      <AiSetting t={t} value={s.aiProvider || 'auto'} onChange={(v) => update({ aiProvider: v })} />
+      <AiSetting t={t} value={s.aiProvider || 'auto'} onChange={(v) => update({ aiProvider: v })} onToast={onToast} />
       <UpdateSetting t={t} enabled={s.autoUpdate !== false} onChange={(v) => update({ autoUpdate: v })} />
       <StorageSetting t={t} days={s.bodyCacheDays ?? 90} onDays={(v) => update({ bodyCacheDays: v })} onToast={onToast} />
     </div>

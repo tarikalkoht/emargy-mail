@@ -1,5 +1,5 @@
 import {
-  Activity, AlertOctagon, Archive, BellRing, ChevronDown, Clock, FileText, Sparkles, Flag, Folder, Inbox, Layers, PenSquare, Plus, Send, Settings, Trash2,
+  Activity, AlertOctagon, Archive, BellRing, ChevronDown, Clock, FileText, Sparkles, Flag, Folder, Inbox, Layers, PenSquare, Plus, Send, Settings, Trash2, Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { classNames } from '../lib/format';
@@ -169,6 +169,7 @@ export default function Sidebar({ t, state, view, scope, expanded, onToggle, onO
       </div>
 
       <div className="nav-footer">
+        <NavItem icon={Users} label={t('contacts')} active={view === 'contacts'} onClick={() => onView('contacts')} />
         <NavItem icon={Settings} label={t('settings')} active={view.startsWith('settings')} onClick={() => onView('settings')} />
         <NavItem icon={Activity} label={t('activity')} active={view === 'activity'} onClick={() => onView('activity')} />
       </div>

@@ -133,20 +133,46 @@ function findExecutable(provider) {
   }) || null;
 }
 
-function status() {
-  return Object.entries(PROVIDERS).map(([id, provider]) => ({ id, label: provider.label, available: Boolean(findExecutable(provider)) }));
+const API_PROVIDERS = {
+  ollama: { label: 'Ollama (Local)', defaultModel: 'llama3.2', defaultUrl: 'http://127.0.0.1:11434' },
+  gemini: { label: 'Google Gemini', defaultModel: 'gemini-2.5-flash' },
+  openai: { label: 'OpenAI', defaultModel: 'gpt-4o-mini' },
+};
+
+function apiProviderAvailable(id, config = {}) {
+  if (id === 'ollama') return Boolean(String(config?.ollamaModel || '').trim() || String(config?.ollamaUrl || '').trim());
+  if (id === 'gemini') return Boolean(String(config?.geminiApiKey || '').trim());
+  if (id === 'openai') return Boolean(String(config?.openaiApiKey || '').trim());
+  return false;
 }
 
-function pickProvider(preference) {
+function status(config = {}) {
+  const cli = Object.entries(PROVIDERS).map(([id, provider]) => ({ id, label: provider.label, available: Boolean(findExecutable(provider)) }));
+  const http = Object.entries(API_PROVIDERS).map(([id, provider]) => ({ id, label: provider.label, available: apiProviderAvailable(id, config) }));
+  return [...cli, ...http];
+}
+
+function pickProvider(preference, config = {}) {
   if (preference === 'off') throw new Error('The AI assistant is turned off in Settings.');
-  const order = PROVIDERS[preference] ? [preference] : Object.keys(PROVIDERS);
-  for (const id of order) {
+  if (API_PROVIDERS[preference]) {
+    if (!apiProviderAvailable(preference, config)) {
+      throw new Error(`${API_PROVIDERS[preference].label} is not configured in Settings yet.`);
+    }
+    return { id: preference, kind: 'api', provider: API_PROVIDERS[preference] };
+  }
+  const cliOrder = PROVIDERS[preference] ? [preference] : Object.keys(PROVIDERS);
+  for (const id of cliOrder) {
     const executable = findExecutable(PROVIDERS[id]);
-    if (executable) return { id, executable, provider: PROVIDERS[id] };
+    if (executable) return { id, kind: 'cli', executable, provider: PROVIDERS[id] };
+  }
+  if (!PROVIDERS[preference]) {
+    for (const id of Object.keys(API_PROVIDERS)) {
+      if (apiProviderAvailable(id, config)) return { id, kind: 'api', provider: API_PROVIDERS[id] };
+    }
   }
   throw new Error(PROVIDERS[preference]
     ? `${PROVIDERS[preference].label} is not installed on this computer.`
-    : 'No AI tool found. Install Claude Code or Codex and sign in with your subscription.');
+    : 'No AI provider found. Install Claude Code or Codex, or configure Ollama, Gemini, or OpenAI in Settings.');
 }
 
 function childEnvironment() {
@@ -181,8 +207,84 @@ function run(request) {
   return job;
 }
 
-async function runNow({ task, text, language = 'en', preference = 'auto' }) {
-  const { id, executable, provider } = pickProvider(preference);
+async function runApiProvider(id, { task, text, language, config = {}, fetchImpl = globalThis.fetch }) {
+  const sys = systemPrompt(task, language);
+  const userContent = `<<<CONTENT\n${String(text).slice(-MAX_INPUT).trim()}\nCONTENT>>>`;
+  const controller = new AbortController();
+  let timedOut = false;
+  let cancelled = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, TIMEOUT);
+  current = { kill: () => { cancelled = true; controller.abort(); } };
+
+  try {
+    let url;
+    let headers;
+    let body;
+    let extract;
+
+    if (id === 'ollama') {
+      const base = String(config.ollamaUrl || API_PROVIDERS.ollama.defaultUrl).trim().replace(/\/+$/, '');
+      if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(base)) {
+        throw new Error('Ollama URL must point to localhost or your local network.');
+      }
+      const model = String(config.ollamaModel || API_PROVIDERS.ollama.defaultModel).trim();
+      url = `${base}/api/chat`;
+      headers = { 'Content-Type': 'application/json' };
+      body = JSON.stringify({
+        model,
+        stream: false,
+        messages: [{ role: 'system', content: sys }, { role: 'user', content: userContent }],
+      });
+      extract = (data) => data?.message?.content || data?.response || '';
+    } else if (id === 'gemini') {
+      const apiKey = String(config.geminiApiKey || '').trim();
+      const model = encodeURIComponent(String(config.geminiModel || API_PROVIDERS.gemini.defaultModel).trim());
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      headers = { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey };
+      body = JSON.stringify({
+        systemInstruction: { parts: [{ text: sys }] },
+        contents: [{ role: 'user', parts: [{ text: userContent }] }],
+      });
+      extract = (data) => (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+    } else if (id === 'openai') {
+      const apiKey = String(config.openaiApiKey || '').trim();
+      const model = String(config.openaiModel || API_PROVIDERS.openai.defaultModel).trim();
+      url = 'https://api.openai.com/v1/chat/completions';
+      headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
+      body = JSON.stringify({
+        model,
+        messages: [{ role: 'system', content: sys }, { role: 'user', content: userContent }],
+      });
+      extract = (data) => data?.choices?.[0]?.message?.content || '';
+    } else {
+      throw new Error('Unknown AI provider.');
+    }
+
+    const res = await fetchImpl(url, { method: 'POST', headers, body, signal: controller.signal });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 200);
+      throw new Error(`${API_PROVIDERS[id].label} answered ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
+    const json = await res.json();
+    const answer = cleanOutput(extract(json));
+    if (!answer) throw new Error(`${API_PROVIDERS[id].label} returned an empty answer.`);
+    return { text: answer, provider: id, label: API_PROVIDERS[id].label };
+  } catch (error) {
+    if (timedOut) throw new Error('The assistant took too long and was stopped.');
+    if (cancelled || error?.name === 'AbortError') throw new Error('Cancelled.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    current = null;
+  }
+}
+
+async function runNow({ task, text, language = 'en', preference = 'auto', config = {}, fetchImpl = globalThis.fetch }) {
+  const picked = pickProvider(preference, config);
+  if (picked.kind === 'api') {
+    return runApiProvider(picked.id, { task, text, language, config, fetchImpl });
+  }
+  const { id, executable, provider } = picked;
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'emargy-ai-'));
   const outFile = path.join(workDir, 'answer.txt');
   const input = { task, text, language, outFile };
@@ -220,4 +322,4 @@ async function runNow({ task, text, language = 'en', preference = 'auto' }) {
   }
 }
 
-module.exports = { run, cancel, status, buildPrompt, cleanOutput, command, childEnvironment, searchPath, PROVIDERS };
+module.exports = { run, cancel, status, buildPrompt, cleanOutput, command, childEnvironment, searchPath, PROVIDERS, API_PROVIDERS };

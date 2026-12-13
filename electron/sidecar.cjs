@@ -226,7 +226,9 @@ async function dispatch(channel, args = []) {
       if (changes && 'mcpEnabled' in changes) mcp.syncWithSettings().catch(() => {});
       return result;
     }
-    case 'ai:status': return ai.status();
+    case 'ai:status': return ai.status(api.aiConfigSecret());
+    case 'ai:configGet': return api.aiConfigPublic();
+    case 'ai:configSave': return api.saveAiConfig(args[0]);
     case 'ai:run': {
       const req = args[0] || {};
       return ai.run({
@@ -234,6 +236,7 @@ async function dispatch(channel, args = []) {
         text: String(req.text || ''),
         language: req.language === 'ar' ? 'ar' : 'en',
         preference: api.state().settings.aiProvider,
+        config: api.aiConfigSecret(),
       });
     }
     case 'ai:cancel': return ai.cancel();
@@ -309,7 +312,11 @@ async function dispatch(channel, args = []) {
     case 'messages:category': return api.setCategory(args[0], args[1]);
     case 'images:trust': return api.trustImages(args[0]);
     case 'contacts:search': return api.contacts(args[0]);
+    case 'contacts:list': return api.listContacts(args[0]);
+    case 'contacts:save': return api.saveContact(args[0]);
+    case 'contacts:delete': return api.deleteContact(args[0]);
     case 'attachments:forward': return api.forwardAttachments(args[0]);
+    case 'attachment:preview': return api.previewAttachment(args[0]?.messageId, args[0]?.index);
     case 'attachment:fetch': {
       const file = await api.attachment(args[0]?.messageId, args[0]?.index);
       return { filename: path.basename(file.filename), contentBase64: file.content.toString('base64') };

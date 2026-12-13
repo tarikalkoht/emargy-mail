@@ -66,7 +66,13 @@ class ImportanceWatcher {
       const batch = this.db.messagesForTriage(Date.now() - LOOKBACK, BATCH);
       if (!batch.length) return { checked: 0, important: [] };
       const shortIds = batch.map((_, i) => `m${i + 1}`);
-      const result = await this.ai.run({ task: 'triage', text: describe(batch), language: this.language(), preference: this.settings().aiProvider });
+      const result = await this.ai.run({
+        task: 'triage',
+        text: describe(batch),
+        language: this.language(),
+        preference: this.settings().aiProvider,
+        config: this.db.getSecret('aiConfig') || {},
+      });
       const verdicts = parseVerdicts(result.text, shortIds);
       const important = [];
       batch.forEach((message, i) => {

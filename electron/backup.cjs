@@ -76,6 +76,7 @@ function buildBackupPayload(db, { includeSecrets = false } = {}) {
     signatures: db.listSignatures(),
     templates: db.getSecret('templates') || [],
     rules: db.getSecret('rules') || [],
+    contacts: db.getSecret('contacts') || [],
   };
 }
 
@@ -149,6 +150,18 @@ function restoreBackupPayload(db, payload) {
     summary.rules += 1;
   }
   db.setSecret('rules', currentRules);
+
+  const currentContacts = db.getSecret('contacts') || [];
+  const existingContacts = new Set(currentContacts.map((c) => `${c.projectId}:${c.email.toLowerCase()}`));
+  for (const contact of payload.contacts || []) {
+    if (!contact?.email) continue;
+    const mappedProject = contact.projectId === 'all' ? 'all' : (projectMap.get(contact.projectId) || 'all');
+    const key = `${mappedProject}:${String(contact.email).toLowerCase()}`;
+    if (existingContacts.has(key)) continue;
+    currentContacts.push({ ...contact, id: db.id(), projectId: mappedProject });
+    existingContacts.add(key);
+  }
+  db.setSecret('contacts', currentContacts);
 
   if (payload.language === 'ar' || payload.language === 'en') db.setSetting('language', payload.language);
   if (payload.settings && typeof payload.settings === 'object') {

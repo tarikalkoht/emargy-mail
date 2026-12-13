@@ -17,7 +17,7 @@ import ThreadView, { buildReply } from './components/ThreadView';
 import Composer from './components/Composer';
 import AccountSetup from './components/AccountSetup';
 import SettingsView from './components/SettingsView';
-import { ActivityPage, DraftsPage, OutboxPage, RemindersPage } from './components/Pages';
+import { ActivityPage, ContactsPage, DraftsPage, OutboxPage, RemindersPage } from './components/Pages';
 import WhenPicker from './components/WhenPicker';
 import { classNames, formatWhen } from './lib/format';
 
@@ -718,6 +718,21 @@ export default function App() {
             />
           )}
           {view === 'activity' && <ActivityPage t={t} language={language} state={state} />}
+          {view === 'contacts' && (
+            <ContactsPage
+              t={t}
+              state={state}
+              onToast={showToast}
+              onComposeTo={(contact) => {
+                const account = state.accounts.find((a) => a.projectId === contact.projectId) || state.accounts[0];
+                setView('mail');
+                compose({
+                  accountId: account?.id,
+                  to: contact.name ? `${contact.name} <${contact.email}>` : contact.email,
+                });
+              }}
+            />
+          )}
           {view.startsWith('settings') && <SettingsView key={view} t={t} state={state} setState={setState} language={language} onToast={showToast} onView={setView} onAddAccount={setAddingTo} onSceneChanged={() => setSceneVersion((n) => n + 1)} initialTab={view.split('-')[1] || 'general'} />}
         </div>
       )}

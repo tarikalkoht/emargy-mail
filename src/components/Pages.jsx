@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  AlarmClock, AlertTriangle, BellRing, CalendarClock, Check, Clock, FileText, MailOpen, Paperclip, Pencil, RotateCcw, Send, ShieldCheck, Trash2, X,
+  AlarmClock, AlertTriangle, BellRing, BookmarkPlus, CalendarClock, Check, Clock, FileText, Mail, MailOpen, Paperclip, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, Trash2, Users, X,
 } from 'lucide-react';
 import WhenPicker from './WhenPicker';
 import { classNames, displayName, formatFullDate, formatListDate, formatWhen } from '../lib/format';
@@ -177,6 +177,166 @@ export function RemindersPage({ t, language, state, setState, onToast, onOpen })
           onClose={() => setPostponing(null)}
         />
       )}
+    </div>
+  );
+}
+
+export function ContactsPage({ t, state, onComposeTo, onToast }) {
+  const [projectId, setProjectId] = useState('all');
+  const [query, setQuery] = useState('');
+  const [data, setData] = useState({ saved: [], discovered: [] });
+  const [editing, setEditing] = useState(null);
+  const projectsById = Object.fromEntries(state.projects.map((p) => [p.id, p]));
+  const errorText = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
+  const load = () => {
+    api.listContacts({ projectId, query }).then(setData).catch(() => {});
+  };
+  useEffect(() => { load(); }, [projectId, query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async (event) => {
+    event.preventDefault();
+    try {
+      await api.saveContact(editing);
+      setEditing(null);
+      load();
+      onToast(t('saved'));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+
+  const quickSave = async (contact) => {
+    try {
+      await api.saveContact({
+        projectId: contact.projectId || (projectId === 'all' ? 'all' : projectId),
+        name: contact.name || '',
+        email: contact.email,
+      });
+      load();
+      onToast(t('saved'));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+
+  const remove = async (id) => {
+    try {
+      await api.deleteContact(id);
+      load();
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+
+  const emptyForm = () => ({
+    projectId: projectId === 'all' ? (state.projects[0]?.id || 'all') : projectId,
+    name: '',
+    email: '',
+    company: '',
+    phone: '',
+    notes: '',
+  });
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <h1>{t('contacts')}</h1>
+        <p>{t('contactsHint')}</p>
+      </header>
+      <div className="contacts-toolbar">
+        <div className="contacts-filter-pills">
+          <button className={classNames('filter-pill', projectId === 'all' && 'on')} onClick={() => setProjectId('all')}>{t('ruleAllProjects')}</button>
+          {state.projects.map((p) => (
+            <button key={p.id} className={classNames('filter-pill', projectId === p.id && 'on')} style={{ '--project': p.color }} onClick={() => setProjectId(p.id)}>
+              <span className="picker-dot" />{p.name}
+            </button>
+          ))}
+        </div>
+        <div className="contacts-controls">
+          <div className="contacts-search">
+            <Search size={15} />
+            <input dir="auto" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchContacts')} />
+          </div>
+          <button className="button primary" onClick={() => setEditing(emptyForm())}><Plus size={15} />{t('newContact')}</button>
+        </div>
+      </div>
+
+      {editing && (
+        <form className="signature-editor contact-form" onSubmit={save}>
+          <div className="card-grid">
+            <label className="field"><span>{t('contactName')}</span><input autoFocus dir="auto" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+            <label className="field"><span>{t('email')}</span><input type="email" dir="ltr" required value={editing.email} onChange={(e) => setEditing({ ...editing, email: e.target.value })} /></label>
+            <label className="field">
+              <span>{t('project')}</span>
+              <select value={editing.projectId || 'all'} onChange={(e) => setEditing({ ...editing, projectId: e.target.value })}>
+                <option value="all">{t('ruleAllProjects')}</option>
+                {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>{t('contactCompany')}</span><input dir="auto" value={editing.company || ''} onChange={(e) => setEditing({ ...editing, company: e.target.value })} /></label>
+            <label className="field"><span>{t('contactPhone')}</span><input dir="ltr" value={editing.phone || ''} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} /></label>
+            <label className="field"><span>{t('contactNotes')}</span><input dir="auto" value={editing.notes || ''} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} /></label>
+          </div>
+          <div className="setup-actions">
+            <button type="button" className="button ghost" onClick={() => setEditing(null)}>{t('cancel')}</button>
+            <button type="submit" className="button primary" disabled={!editing.email.trim()}><Check size={15} />{t('save')}</button>
+          </div>
+        </form>
+      )}
+
+      <div className="page-list">
+        {!!data.saved.length && (
+          <section className="reminder-section">
+            <h2>{t('savedContacts')} ({data.saved.length})</h2>
+            {data.saved.map((c) => {
+              const proj = projectsById[c.projectId];
+              return (
+                <div key={c.id} className="page-row">
+                  <div className="page-row-main static">
+                    <Users size={16} className="muted-icon" />
+                    <span className="page-row-text">
+                      <strong dir="auto">{c.name || c.email}</strong>
+                      <small dir="auto">{c.email}{c.company ? ` · ${c.company}` : ''}{c.phone ? ` · ${c.phone}` : ''}{c.notes ? ` — ${c.notes}` : ''}</small>
+                    </span>
+                    {proj && <span className="project-tag" style={{ '--project': proj.color }}>{proj.name}</span>}
+                  </div>
+                  <button className="icon-button quiet" onClick={() => onComposeTo(c)} title={t('newMessage')} aria-label={t('newMessage')}><Mail size={15} /></button>
+                  <button className="icon-button quiet" onClick={() => setEditing({ ...c })} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
+                  <button className="icon-button quiet" onClick={() => remove(c.id)} title={t('delete')} aria-label={t('delete')}><Trash2 size={15} /></button>
+                </div>
+              );
+            })}
+          </section>
+        )}
+
+        {!!data.discovered.length && (
+          <section className="reminder-section">
+            <h2>{t('recentFromMail')} ({data.discovered.length})</h2>
+            {data.discovered.map((c) => {
+              const proj = projectsById[c.projectId];
+              return (
+                <div key={c.id} className="page-row">
+                  <div className="page-row-main static">
+                    <Mail size={15} className="muted-icon" />
+                    <span className="page-row-text">
+                      <strong dir="auto">{c.name || c.email}</strong>
+                      <small dir="ltr">{c.email}</small>
+                    </span>
+                    {proj && <span className="project-tag" style={{ '--project': proj.color }}>{proj.name}</span>}
+                  </div>
+                  <button className="icon-button quiet" onClick={() => quickSave(c)} title={t('saveContact')} aria-label={t('saveContact')}><BookmarkPlus size={15} /></button>
+                  <button className="icon-button quiet" onClick={() => onComposeTo(c)} title={t('newMessage')} aria-label={t('newMessage')}><Send size={15} /></button>
+                </div>
+              );
+            })}
+          </section>
+        )}
+
+        {!data.saved.length && !data.discovered.length && (
+          <div className="page-empty"><Users size={30} strokeWidth={1.4} /><h3>{t('noContacts')}</h3><p>{t('noContactsHint')}</p></div>
+        )}
+      </div>
     </div>
   );
 }

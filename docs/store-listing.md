@@ -36,7 +36,7 @@ Works with Gmail (app password), Outlook.com, Hotmail and Microsoft 365 (Sign in
 
 Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**What's new in this version:** Smaller, faster Tauri 2 desktop shell (seamless upgrade from 0.12); rename & recolor projects; Arabic RTL polish; encrypted portable backup & restore; calendar meeting invitations (.ics) with Accept/Maybe/Decline; reply templates; conditional mail rules; and an optional permissioned local MCP server for AI agents.
+**What's new in this version:** Smaller, faster Tauri 2 desktop shell (-70% size, seamless upgrade from 0.12); inline PDF & image attachment previews; per-project Contacts page; optional Gemini, OpenAI, and local Ollama AI providers; encrypted SQLite FTS5 search; rename & recolor projects + Arabic RTL polish; encrypted portable backup & restore; calendar invitations (.ics); reply templates; mail rules; and an optional local MCP server.
 
 **Features (one per line):**
 - Projects that group mailboxes by client or business
@@ -88,7 +88,7 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
 مفتوح المصدر بترخيص AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**ما الجديد:** انتقال إلى بيئة Tauri 2 الأخف والأصغر حجماً (مع حفظ كل بياناتك تلقائياً)؛ تعديل اسم ولون المشاريع وإصلاحات في العربية؛ النسخ الاحتياطي والاسترداد المشفّر بكلمة مرور؛ دعوات الاجتماعات (.ics) مع قبول/رفض/ربما؛ قوالب الردود الجاهزة؛ قواعد البريد التلقائية؛ وخادم MCP محلي اختياري لوكلاء الذكاء الاصطناعي.
+**ما الجديد:** انتقال إلى بيئة Tauri 2 الأخف والأصغر حجماً (-70% مع حفظ كل بياناتك تلقائياً)؛ معاينة المرفقات (PDF والصور) داخل التطبيق؛ صفحة جهات الاتصال لكل مشروع؛ دعم مزودي AI اختياريين (Gemini وOpenAI وOllama المحلي)؛ بحث SQLite FTS5 مشفّر؛ تعديل اسم ولون المشاريع وتحسينات العربية؛ النسخ الاحتياطي المشفّر؛ دعوات الاجتماعات (.ics)؛ قوالب الردود؛ قواعد البريد؛ وخادم MCP محلي اختياري.
 
 **الميزات:**
 - مشاريع تجمع صناديق البريد حسب العميل أو الشركة

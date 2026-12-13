@@ -348,12 +348,15 @@ function registerHandlers() {
     if (changes && 'mcpEnabled' in changes) mcp?.syncWithSettings().catch(() => {});
     return result;
   });
-  handle('ai:status', () => ai.status());
+  handle('ai:status', () => ai.status(api.aiConfigSecret()));
+  handle('ai:configGet', () => api.aiConfigPublic());
+  handle('ai:configSave', (input) => api.saveAiConfig(input));
   handle('ai:run', (request) => ai.run({
     task: String(request?.task || ''),
     text: String(request?.text || ''),
     language: request?.language === 'ar' ? 'ar' : 'en',
     preference: api.state().settings.aiProvider,
+    config: api.aiConfigSecret(),
   }));
   handle('ai:cancel', () => ai.cancel());
   // Only these fixed pages can be opened this way (no URL comes from the interface).
@@ -444,6 +447,9 @@ function registerHandlers() {
   handle('messages:category', (ids, category) => api.setCategory(ids, category));
   handle('images:trust', (address) => api.trustImages(address));
   handle('contacts:search', (query) => api.contacts(query));
+  handle('contacts:list', (params) => api.listContacts(params));
+  handle('contacts:save', (input) => api.saveContact(input));
+  handle('contacts:delete', (id) => api.deleteContact(id));
   handle('attachments:forward', (messageId) => api.forwardAttachments(messageId));
   handle('signature:save', (input) => api.saveSignature(input));
   handle('signature:delete', (id) => api.deleteSignature(id));
@@ -495,6 +501,8 @@ function registerHandlers() {
     const ext = path.extname(file).slice(1).toLowerCase().replace('jpg', 'jpeg');
     return `data:image/${ext};base64,${fs.readFileSync(file).toString('base64')}`;
   });
+
+  handle('attachment:preview', ({ messageId, index }) => api.previewAttachment(messageId, index));
 
   handle('attachment:save', async ({ messageId, index }) => {
     const file = await api.attachment(messageId, index);

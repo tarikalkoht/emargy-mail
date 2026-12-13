@@ -45,7 +45,7 @@ const SETTING_RULES = {
   confirmBeforeSend: (v) => typeof v === 'boolean',
   notifications: (v) => typeof v === 'boolean',
   markReadOnOpen: (v) => typeof v === 'boolean',
-  aiProvider: (v) => ['auto', 'claude', 'codex', 'off'].includes(v),
+  aiProvider: (v) => ['auto', 'claude', 'codex', 'ollama', 'gemini', 'openai', 'off'].includes(v),
   autoUpdate: (v) => typeof v === 'boolean',
   aiAlerts: (v) => typeof v === 'boolean',
   closeToTray: (v) => typeof v === 'boolean',
@@ -698,6 +698,30 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       return extractAttachment(raw, Number(index));
     },
 
+    /** Inline preview for safe attachment types (PNG/JPG/GIF/WebP/PDF, max 15 MB). */
+    async previewAttachment(messageId, index) {
+      const file = await api.attachment(messageId, index);
+      if (file.content.length > 15 * 1024 * 1024) throw new Error('Attachment is too large to preview. Save it to view.');
+      const name = String(file.filename || '');
+      const ext = name.split('.').pop()?.toLowerCase() || '';
+      const MIME_BY_EXT = {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        gif: 'image/gif',
+        webp: 'image/webp',
+        pdf: 'application/pdf',
+      };
+      const safeType = MIME_BY_EXT[ext];
+      if (!safeType) throw new Error('This file type cannot be previewed inline.');
+      return {
+        filename: file.filename,
+        contentType: safeType,
+        size: file.content.length,
+        dataBase64: file.content.toString('base64'),
+      };
+    },
+
     /** Original attachments, so a forwarded message keeps its files. */
     async forwardAttachments(messageId) {
       const message = db.getMessage(text(messageId, 200));
@@ -714,6 +738,26 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
 
     contacts(query) {
       return db.searchContacts(text(query, 100));
+    },
+
+    listContacts(params = {}) {
+      return db.listAllContacts({
+        projectId: text(params?.projectId, 64) || 'all',
+        query: text(params?.query, 120),
+      });
+    },
+
+    saveContact(input) {
+      const contact = db.saveContact(input);
+      db.audit('contact.saved', { contactId: contact.id, email: contact.email });
+      return contact;
+    },
+
+    deleteContact(id) {
+      const target = text(id, 64);
+      db.deleteContact(target);
+      db.audit('contact.deleted', { contactId: target });
+      return { ok: true };
     },
 
     saveSignature(input = {}) {
@@ -1048,6 +1092,43 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       db.setSecret('inviteResponses', responses);
       db.audit('invite.responded', { messageId: message.id, status: partstat, to: organizerEmail });
       return { status: partstat, state: api.state() };
+    },
+
+    // AI provider configuration (keys stay encrypted in vault, never sent back in plaintext)
+    aiConfigSecret() {
+      return db.getSecret('aiConfig') || {};
+    },
+
+    aiConfigPublic() {
+      const c = db.getSecret('aiConfig') || {};
+      return {
+        ollamaUrl: c.ollamaUrl || 'http://127.0.0.1:11434',
+        ollamaModel: c.ollamaModel || '',
+        geminiModel: c.geminiModel || 'gemini-2.5-flash',
+        openaiModel: c.openaiModel || 'gpt-4o-mini',
+        hasGeminiKey: Boolean(c.geminiApiKey),
+        hasOpenaiKey: Boolean(c.openaiApiKey),
+      };
+    },
+
+    saveAiConfig(input = {}) {
+      const current = db.getSecret('aiConfig') || {};
+      const next = { ...current };
+      if ('ollamaUrl' in input) next.ollamaUrl = text(input.ollamaUrl, 200);
+      if ('ollamaModel' in input) next.ollamaModel = text(input.ollamaModel, 100);
+      if ('geminiModel' in input) next.geminiModel = text(input.geminiModel, 100) || 'gemini-2.5-flash';
+      if ('openaiModel' in input) next.openaiModel = text(input.openaiModel, 100) || 'gpt-4o-mini';
+      if (input.geminiApiKey === null) delete next.geminiApiKey;
+      else if (typeof input.geminiApiKey === 'string' && input.geminiApiKey.trim()) next.geminiApiKey = input.geminiApiKey.trim().slice(0, 300);
+      if (input.openaiApiKey === null) delete next.openaiApiKey;
+      else if (typeof input.openaiApiKey === 'string' && input.openaiApiKey.trim()) next.openaiApiKey = input.openaiApiKey.trim().slice(0, 300);
+      db.setSecret('aiConfig', next);
+      db.audit('ai.config_updated', {
+        ollama: Boolean(next.ollamaModel),
+        gemini: Boolean(next.geminiApiKey),
+        openai: Boolean(next.openaiApiKey),
+      });
+      return api.aiConfigPublic();
     },
 
     // Portable encrypted backup & restore ----------------------------------------
