@@ -51,7 +51,8 @@ function findMakeAppx() {
 // 1. Copy Tauri NSIS installer to release/Emargy-Mail-Setup-<version>.exe
 const nsisDir = path.join(root, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
 if (fs.existsSync(nsisDir)) {
-  const exe = fs.readdirSync(nsisDir).find((f) => f.endsWith('.exe'));
+  const exes = fs.readdirSync(nsisDir).filter((f) => f.endsWith('.exe'));
+  const exe = exes.find((f) => f.includes(`_${version}_`)) || exes.find((f) => f.includes(version)) || exes[exes.length - 1];
   if (exe) {
     const dest = path.join(releaseDir, `Emargy-Mail-Setup-${version}.exe`);
     fs.copyFileSync(path.join(nsisDir, exe), dest);
