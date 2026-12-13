@@ -684,8 +684,18 @@ export default function App() {
                 onReply={reply}
                 onToast={showToast}
                 onTrustSender={async (address) => {
-                  await guard(() => api.trustImages(address));
-                  setThread((current) => current && ({ ...current, messages: current.messages.map((m) => (m.content.fromAddress === address ? { ...m, imagesTrusted: true } : m)) }));
+                  const target = String(address || '').toLowerCase().trim();
+                  if (!target) return;
+                  const ok = await guard(() => api.trustImages(target));
+                  setThread((current) => current && ({
+                    ...current,
+                    messages: current.messages.map((m) => (
+                      (m.content?.fromAddress || m.fromAddress || '').toLowerCase().trim() === target
+                        ? { ...m, imagesTrusted: true }
+                        : m
+                    )),
+                  }));
+                  if (ok) showToast(t('imagesAlwaysShown', { sender: target }));
                 }}
                 composer={composer?.inline ? composerNode : null}
                 empty={(

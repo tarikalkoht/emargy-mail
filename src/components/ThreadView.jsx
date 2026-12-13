@@ -242,14 +242,14 @@ function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onT
           <ImageOff size={16} />
           <span>{t('imagesBlocked', { n: prepared.blockedCount })}</span>
           <button onClick={() => setShowOnce(true)}>{t('showImages')}</button>
-          <button onClick={() => onTrustSender(content.fromAddress)}>{t('alwaysShowImages')}</button>
+          <button onClick={() => { setShowOnce(true); onTrustSender(content.fromAddress || message.fromAddress || sender?.address || ''); }}>{t('alwaysShowImages')}</button>
         </div>
       )}
       {content.invite && !['spam', 'suspicious'].includes(message.trust) && (
         <InviteCard message={message} t={t} language={language} onRespond={onRespondInvite} />
       )}
       <div className="message-body">
-        {prepared ? <MessageFrame html={prepared.srcDoc} title={content.subject} onOpenLink={onOpenLink} /> : <PlainBody text={content.text} onOpenLink={onOpenLink} />}
+        {prepared ? <MessageFrame key={`${message.id}-${allowRemote ? 'remote' : 'blocked'}`} html={prepared.srcDoc} title={content.subject} onOpenLink={onOpenLink} /> : <PlainBody text={content.text} onOpenLink={onOpenLink} />}
       </div>
       {!!content.attachments?.length && (
         <div className="attachment-strip">

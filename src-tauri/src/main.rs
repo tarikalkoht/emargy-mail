@@ -169,10 +169,11 @@ async fn rpc(
         }
         "window:theme" => {
             if let Some(win) = app.get_webview_window("main") {
-                let mode = args.first().and_then(|v| v.as_str()).unwrap_or("system");
-                let theme = match mode {
-                    "dark" => Some(Theme::Dark),
-                    "light" => Some(Theme::Light),
+                let theme = match args.first() {
+                    Some(v) if v.get("dark").and_then(|d| d.as_bool()) == Some(true) => Some(Theme::Dark),
+                    Some(v) if v.get("dark").and_then(|d| d.as_bool()) == Some(false) => Some(Theme::Light),
+                    Some(v) if v.as_str() == Some("dark") => Some(Theme::Dark),
+                    Some(v) if v.as_str() == Some("light") => Some(Theme::Light),
                     _ => None,
                 };
                 let _ = win.set_theme(theme);

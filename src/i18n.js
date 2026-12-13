@@ -426,6 +426,7 @@ export const translations = {
     editSignature: 'Edit signature', sigEmptyState: 'No signatures yet. Click "New signature" to design your first one.', account: 'Account',
     openLinkTitle: 'Open external link', openLinkHint: 'Check the site address before opening it in your browser:',
     openLinkSite: 'Site', openLinkConfirm: 'Open link', copyLink: 'Copy link',
+    imagesAlwaysShown: 'Images will always be shown from {sender}',
   },
   ar: {
     updateBarReady: 'الإصدار {version} جاهز. نُزّل وتم التحقق من توقيعه.',
@@ -854,6 +855,7 @@ export const translations = {
     editSignature: 'تعديل التوقيع', sigEmptyState: 'لا توجد تواقيع بعد. اضغط «توقيع جديد» لتصميم أول توقيع احترافي.', account: 'الحساب',
     openLinkTitle: 'فتح رابط خارجي', openLinkHint: 'تأكد من عنوان الموقع قبل فتحه في المتصفح:',
     openLinkSite: 'الموقع', openLinkConfirm: 'فتح الرابط', copyLink: 'نسخ الرابط',
+    imagesAlwaysShown: 'سيتم إظهار الصور دائماً من {sender}',
   },
 };
 
