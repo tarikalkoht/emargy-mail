@@ -13,9 +13,10 @@ use base64::Engine;
 use serde_json::{json, Value};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, Theme, WindowEvent};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_shell::ShellExt;
 
 use crate::sidecar::{SidecarBridge, SidecarInit};
@@ -396,6 +397,49 @@ fn main() {
                 portable,
                 version,
             });
+
+            let link_app = handle.clone();
+            let mut win_builder = WebviewWindowBuilder::new(
+                app,
+                "main",
+                WebviewUrl::App("index.html".into()),
+            )
+            .title("Emargy Mail")
+            .inner_size(1340.0, 840.0)
+            .min_inner_size(980.0, 620.0)
+            .resizable(true)
+            .decorations(true)
+            .visible(true)
+            .on_new_window(move |url, _features| {
+                let raw = url.as_str().to_string();
+                let scheme = url.scheme().to_ascii_lowercase();
+                if scheme == "https" || scheme == "http" || scheme == "mailto" {
+                    let host = url.host_str().unwrap_or(&raw).to_string();
+                    let app_clone = link_app.clone();
+                    let preview: String = raw.chars().take(400).collect();
+                    std::thread::spawn(move || {
+                        let ok = app_clone
+                            .dialog()
+                            .message(format!("Open this link in your browser?\n\nSite: {}\n{}", host, preview))
+                            .title("Open external link")
+                            .kind(MessageDialogKind::Warning)
+                            .buttons(MessageDialogButtons::OkCancelCustom(
+                                "Open link".to_string(),
+                                "Cancel".to_string(),
+                            ))
+                            .blocking_show();
+                        if ok {
+                            #[allow(deprecated)]
+                            let _ = app_clone.shell().open(&raw, None);
+                        }
+                    });
+                }
+                NewWindowResponse::Deny
+            });
+            if let Some(icon) = app.default_window_icon() {
+                win_builder = win_builder.icon(icon.clone())?;
+            }
+            win_builder.build()?;
 
             let _ = setup_tray(&handle);
             Ok(())
