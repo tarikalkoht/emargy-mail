@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, Archive, BellOff, BellRing, Calendar, Check, ChevronDown, Download, ExternalLink, Eye, FileText, Flag, Forward, FolderInput, HelpCircle, ImageOff, Languages, LoaderCircle, Mail, MailOpen, MapPin, Paperclip, Printer, Reply, ReplyAll, ShieldAlert, ShieldCheck, Sparkles, Trash2, X,
+  AlarmClock, Archive, BellOff, BellRing, Calendar, Check, ChevronDown, Copy, Download, ExternalLink, Eye, FileText, Flag, Forward, FolderInput, HelpCircle, ImageOff, Languages, LoaderCircle, Mail, MailOpen, MapPin, Paperclip, Printer, Reply, ReplyAll, ShieldAlert, ShieldCheck, Sparkles, Trash2, X,
 } from 'lucide-react';
 import { DeliveryBadge, TrustBadge } from './MessageList';
 import AiPanel from './AiPanel';
@@ -9,23 +9,68 @@ import Modal from './Modal';
 import { prepareEmailHtml, printableEmailHtml, sanitizeForEditor } from '../emailHtml';
 import { classNames, displayName, escapeHtml, formatFullDate, formatListDate, formatSize, initial, paragraphsToHtml, parseAddresses, senderHue, textToHtml } from '../lib/format';
 
-function MessageFrame({ html, title }) {
+function MessageFrame({ html, title, onOpenLink }) {
   const ref = useRef(null);
+  const onOpenLinkRef = useRef(onOpenLink);
+  onOpenLinkRef.current = onOpenLink;
   const [height, setHeight] = useState(160);
   useEffect(() => {
-    // Only a number is accepted, and only from this exact frame.
+    // Only height numbers and safe external links from this exact frame are accepted.
     const onMessage = (event) => {
       if (!ref.current || event.source !== ref.current.contentWindow) return;
       const value = event.data?.emargyFrameHeight;
-      if (!Number.isFinite(value)) return;
-      setHeight(Math.min(Math.max(60, value), 200_000));
+      if (Number.isFinite(value)) {
+        setHeight(Math.min(Math.max(60, value), 200_000));
+        return;
+      }
+      const link = event.data?.emargyOpenLink;
+      if (typeof link === 'string' && /^(https?:|mailto:|tel:)/i.test(link.trim())) {
+        onOpenLinkRef.current?.(link.trim());
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
   // Opaque origin (no allow-same-origin): the email cannot reach the app. Its own scripts
-  // are stripped and blocked by CSP; only the hash-allowed height reporter runs.
+  // are stripped and blocked by CSP; only the hash-allowed reporter runs.
   return <iframe ref={ref} className="message-frame" title={title} style={{ height }} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={html} />;
+}
+
+const PLAIN_URL_RE = /(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/gi;
+function PlainBody({ text, onOpenLink }) {
+  const parts = String(text || '').split(PLAIN_URL_RE);
+  return (
+    <div className="plain-body" dir="auto">
+      {parts.map((part, idx) => (idx % 2 === 1 ? (
+        <a key={idx} href={part} dir="ltr" onClick={(e) => { e.preventDefault(); onOpenLink?.(part); }}>{part}</a>
+      ) : part))}
+    </div>
+  );
+}
+
+function LinkConfirmModal({ url, t, onConfirm, onCopy, onClose }) {
+  let host = url;
+  try {
+    const parsed = new URL(url);
+    host = parsed.protocol === 'mailto:' || parsed.protocol === 'tel:' ? parsed.pathname : (parsed.host || url);
+  } catch { /* raw fallback */ }
+  return (
+    <Modal title={t('openLinkTitle')} onClose={onClose} width="520px">
+      <div className="modal-body link-confirm">
+        <p className="link-confirm-hint">{t('openLinkHint')}</p>
+        <div className="link-confirm-host">
+          <span>{t('openLinkSite')}</span>
+          <strong dir="ltr">{host}</strong>
+        </div>
+        <div className="link-confirm-url" dir="ltr">{url}</div>
+        <div className="modal-actions">
+          <button type="button" className="button ghost" onClick={onCopy}><Copy size={14} />{t('copyLink')}</button>
+          <button type="button" className="button ghost" onClick={onClose}>{t('cancel')}</button>
+          <button type="button" className="button primary" autoFocus onClick={onConfirm}><ExternalLink size={14} />{t('openLinkConfirm')}</button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 function Avatar({ value, size = 36, pictures }) {
@@ -131,7 +176,7 @@ function AttachmentPreviewModal({ preview, loading, t, onClose, onSave }) {
   );
 }
 
-function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe, onRespondInvite, onPreviewAttachment }) {
+function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe, onRespondInvite, onPreviewAttachment, onOpenLink }) {
   const [showOnce, setShowOnce] = useState(false);
   const [details, setDetails] = useState(false);
   const content = message.content;
@@ -204,7 +249,7 @@ function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onT
         <InviteCard message={message} t={t} language={language} onRespond={onRespondInvite} />
       )}
       <div className="message-body">
-        {prepared ? <MessageFrame html={prepared.srcDoc} title={content.subject} /> : <div className="plain-body" dir="auto">{content.text}</div>}
+        {prepared ? <MessageFrame html={prepared.srcDoc} title={content.subject} onOpenLink={onOpenLink} /> : <PlainBody text={content.text} onOpenLink={onOpenLink} />}
       </div>
       {!!content.attachments?.length && (
         <div className="attachment-strip">
@@ -293,6 +338,7 @@ export default function ThreadView({ t, language, thread, loading, project, acco
   const [unsubscribing, setUnsubscribing] = useState(null); // message waiting for confirmation
   const [leaving, setLeaving] = useState(false);
   const [previewState, setPreviewState] = useState(null); // { messageId, index, loading, data }
+  const [pendingLink, setPendingLink] = useState(null);
   const errorText = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
   /** One message, with its headers, through the system print dialog (or Save as PDF). */
@@ -472,6 +518,7 @@ export default function ThreadView({ t, language, thread, loading, project, acco
               }}
               onNotSpam={(m) => onAction('notSpam', [m.id])}
               onMoveToJunk={message.folderRole !== 'junk' ? () => onAction('spam', [message.id]) : null}
+              onOpenLink={setPendingLink}
             />
           ))}
         </div>
@@ -508,6 +555,27 @@ export default function ThreadView({ t, language, thread, loading, project, acco
           t={t}
           onClose={() => setPreviewState(null)}
           onSave={() => window.emargy.saveAttachment({ messageId: previewState.messageId, index: previewState.index })}
+        />
+      )}
+      {pendingLink && (
+        <LinkConfirmModal
+          url={pendingLink}
+          t={t}
+          onClose={() => setPendingLink(null)}
+          onCopy={async () => {
+            await window.emargy.copyText(pendingLink).catch(() => {});
+            onToast(t('copied'));
+            setPendingLink(null);
+          }}
+          onConfirm={async () => {
+            const url = pendingLink;
+            setPendingLink(null);
+            try {
+              await window.emargy.openExternalUrl(url);
+            } catch (error) {
+              onToast(errorText(error), 'error');
+            }
+          }}
         />
       )}
     </div>

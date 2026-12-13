@@ -424,6 +424,8 @@ export const translations = {
     sigHtmlHint: 'Paste or edit email-safe HTML directly. Inline images are embedded automatically on send.',
     sigLivePreview: 'Live preview', sigPreviewEmpty: 'Fill in any field above to preview your signature.',
     editSignature: 'Edit signature', sigEmptyState: 'No signatures yet. Click "New signature" to design your first one.', account: 'Account',
+    openLinkTitle: 'Open external link', openLinkHint: 'Check the site address before opening it in your browser:',
+    openLinkSite: 'Site', openLinkConfirm: 'Open link', copyLink: 'Copy link',
   },
   ar: {
     updateBarReady: 'الإصدار {version} جاهز. نُزّل وتم التحقق من توقيعه.',
@@ -850,6 +852,8 @@ export const translations = {
     sigHtmlHint: 'الصق أو عدّل كود HTML مباشرة. الصور المضافة تُدمج تلقائياً داخل الرسالة عند الإرسال.',
     sigLivePreview: 'معاينة مباشرة', sigPreviewEmpty: 'املأ أي حقل بالأعلى لتظهر معاينة التوقيع مباشرة.',
     editSignature: 'تعديل التوقيع', sigEmptyState: 'لا توجد تواقيع بعد. اضغط «توقيع جديد» لتصميم أول توقيع احترافي.', account: 'الحساب',
+    openLinkTitle: 'فتح رابط خارجي', openLinkHint: 'تأكد من عنوان الموقع قبل فتحه في المتصفح:',
+    openLinkSite: 'الموقع', openLinkConfirm: 'فتح الرابط', copyLink: 'نسخ الرابط',
   },
 };
 

@@ -202,11 +202,28 @@ async fn rpc(
             Ok(Value::Bool(true))
         }
         "link:open" => {
-            let url = args.first().and_then(|v| v.as_str()).unwrap_or("");
+            let url = args.first().and_then(|v| v.as_str()).unwrap_or("").trim();
             let lower = url.to_ascii_lowercase();
-            if lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:") {
+            let safe = lower.starts_with("https://")
+                || lower.starts_with("http://")
+                || lower.starts_with("mailto:")
+                || lower.starts_with("tel:");
+            if safe {
                 #[allow(deprecated)]
-                app.shell().open(url, None).map_err(|e| e.to_string())?;
+                if let Err(err) = app.shell().open(url, None) {
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                        std::process::Command::new("rundll32.exe")
+                            .args(["url.dll,FileProtocolHandler", url])
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .spawn()
+                            .map_err(|e| format!("{err}; fallback failed: {e}"))?;
+                    }
+                    #[cfg(not(windows))]
+                    return Err(err.to_string());
+                }
                 Ok(Value::Bool(true))
             } else {
                 Err("Blocked unsafe link protocol.".to_string())
