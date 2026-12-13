@@ -459,9 +459,13 @@ button.page-row-main:hover { background: var(--surface-2); }
 .signature-item.on > button:first-child { border-color: var(--accent); background: var(--accent-soft); }
 .signature-editor { display: grid; gap: 12px; padding: 16px; border-radius: 10px; background: var(--surface-2); }
 .project-line { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.project-line strong { flex: 1; }
-.project-line small { color: var(--muted); }
-.project-swatch { width: 6px; height: 26px; border-radius: 3px; background: var(--project); }
+.project-name { flex: 1; min-width: 0; text-align: start; }
+.project-name strong { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-line small { color: var(--muted); white-space: nowrap; }
+.project-edit { align-items: center; flex-wrap: wrap; background: var(--surface-2); padding: 10px 12px; margin: 4px 0; border-radius: 10px; border-bottom: 0; }
+.project-edit-fields { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.project-edit-fields input { flex: 1 1 180px; height: 34px; }
+.project-swatch { width: 6px; height: 26px; border-radius: 3px; background: var(--project); flex: none; }
 .project-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
 .project-add input { flex: 1 1 220px; height: 36px; }
 .security-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; }
@@ -716,3 +720,32 @@ button.page-row-main:hover { background: var(--surface-2); }
 /* Newsletters */
 .unsubscribe-link { display: flex; width: fit-content; align-items: center; gap: 5px; margin: 1px 0 2px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 .unsubscribe-link:hover { color: var(--accent); }
+
+/* Calendar invitations (.ics) */
+.invite-card { margin: 8px 16px 12px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line)); border-radius: 10px; background: var(--surface-2); display: grid; gap: 10px; }
+.invite-card.cancelled { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); opacity: .82; }
+.invite-head { display: flex; align-items: center; gap: 10px; }
+.invite-head > svg { color: var(--accent); flex: none; }
+.invite-card.cancelled .invite-head > svg { color: var(--danger); }
+.invite-title { flex: 1; min-width: 0; display: grid; }
+.invite-title strong { font-size: 14.5px; }
+.invite-title small { color: var(--muted); font-size: 12px; }
+.invite-meta { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: 13px; }
+.invite-meta dt { color: var(--muted); }
+.invite-meta dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.inline-icon { display: inline; vertical-align: -2px; }
+.invite-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Rules, backup & MCP settings */
+.rules-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.rule-conditions { display: grid; gap: 8px; }
+.rule-cond-head { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.rule-cond-row { display: grid; grid-template-columns: 110px 115px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.rule-cond-row input, .rule-cond-row select { height: 34px; }
+.rule-actions-box { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.security-box { margin-top: 18px; display: grid; gap: 10px; }
+.security-box h3 { margin: 0; font-size: 15px; }
+.security-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.mcp-details { display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
+.mcp-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mcp-line code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--ink); }

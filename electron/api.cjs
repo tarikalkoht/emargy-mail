@@ -3,6 +3,9 @@ const { MICROSOFT } = require('./oauth.cjs');
 const { buildRawMessage, detectServers, imapConfig, parseRawMessage, verifySmtp, extractAttachment } = require('./mail.cjs');
 const { verifyResend } = require('./resend.cjs');
 const { CATEGORIES } = require('./categorize.cjs');
+const { buildInviteReply } = require('./calendar.cjs');
+const { sanitizeRule, matchingRules } = require('./rules.cjs');
+const { encryptBackup, decryptBackup, buildBackupPayload, restoreBackupPayload } = require('./backup.cjs');
 
 const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;
 const PROVIDERS = new Set(['custom', 'gmail', 'zoho', 'outlook']);
@@ -32,6 +35,8 @@ const DEFAULT_SETTINGS = {
   emptyScene: 'trays',
   bodyCacheDays: 90,
   spellCheck: true,
+  mcpEnabled: false,
+  mcpAllowDrafts: true,
 };
 const SETTING_RULES = {
   theme: (v) => ['system', 'light', 'dark'].includes(v),
@@ -56,6 +61,8 @@ const SETTING_RULES = {
   emptyScene: (v) => ['trays', 'dawn', 'night', 'plain', 'custom'].includes(v),
   bodyCacheDays: (v) => [0, 30, 90, 365].includes(v),
   spellCheck: (v) => typeof v === 'boolean',
+  mcpEnabled: (v) => typeof v === 'boolean',
+  mcpAllowDrafts: (v) => typeof v === 'boolean',
 };
 
 function text(value, max = 500) {
@@ -225,6 +232,8 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
         folders: db.listAllFolders(),
         counts: db.unreadCounts(),
         signatures: db.listSignatures(),
+        templates: db.getSecret('templates') || [],
+        rules: db.getSecret('rules') || [],
         drafts: db.listDrafts().map(({ attachments, html, body, ...draft }) => ({ ...draft, attachmentCount: attachments?.length || 0 })),
         outbox: db.listOutbox().map(({ raw, envelope, draft, ...item }) => item),
         reminders: api.reminders(),
@@ -251,6 +260,16 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       const color = /^#[0-9a-f]{6}$/i.test(input?.color) ? input.color : '#2d8cff';
       const id = db.createProject({ name, color });
       db.audit('project.created', { projectId: id, name });
+      return api.state();
+    },
+
+    updateProject(id, input) {
+      const projectId = text(id, 64);
+      const name = input?.name !== undefined ? text(input.name, 80) : undefined;
+      if (name !== undefined && !name) throw new Error('Project name is required.');
+      const color = input?.color !== undefined && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : undefined;
+      db.updateProject(projectId, { name, color });
+      db.audit('project.updated', { projectId, ...(name ? { name } : {}) });
       return api.state();
     },
 
@@ -539,10 +558,19 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       const messages = db.threadMessages(text(id, 200));
       if (messages[0] && db.clearReturned(messages[0].accountId, messages[0].threadKey)) emit('mail:changed', { newInbox: [] });
       const opened = [];
+      const inviteResponses = db.getSecret('inviteResponses') || {};
       for (const message of messages) {
         const content = await openOne(message);
         const { search, dateValue, ...header } = db.getMessage(message.id);
-        opened.push({ ...header, content, imagesTrusted: db.isTrustedImageSender(content.fromAddress || header.fromAddress) });
+        const inviteStatus = content.invite
+          ? (inviteResponses[content.invite.uid] || inviteResponses[message.id] || null)
+          : null;
+        opened.push({
+          ...header,
+          content,
+          inviteStatus,
+          imagesTrusted: db.isTrustedImageSender(content.fromAddress || header.fromAddress),
+        });
       }
       if (settings().markReadOnOpen) {
         const unread = messages.filter((m) => !m.read);
@@ -898,6 +926,146 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       if (item.status !== 'sent') dropFollowUps(item.id);
       db.audit('outbox.removed', { outboxId: item.id, status: item.status });
       return api.state();
+    },
+
+    // Templates (canned replies) -------------------------------------------------
+    saveTemplate(input) {
+      const name = text(input?.name, 80);
+      if (!name) throw new Error('Template name is required.');
+      const list = db.getSecret('templates') || [];
+      const id = input?.id ? text(input.id, 64) : db.id();
+      const entry = {
+        id,
+        name,
+        subject: text(input?.subject, 200),
+        html: String(input?.html || '').slice(0, 200_000),
+      };
+      const index = list.findIndex((item) => item.id === id);
+      if (index >= 0) list[index] = entry; else list.push(entry);
+      db.setSecret('templates', list);
+      db.audit('template.saved', { templateId: id, name });
+      return api.state();
+    },
+
+    deleteTemplate(id) {
+      const target = text(id, 64);
+      const list = (db.getSecret('templates') || []).filter((item) => item.id !== target);
+      db.setSecret('templates', list);
+      db.audit('template.deleted', { templateId: target });
+      return api.state();
+    },
+
+    // Conditional mail rules -----------------------------------------------------
+    saveRule(input) {
+      const list = db.getSecret('rules') || [];
+      const id = input?.id ? text(input.id, 64) : db.id();
+      const rule = sanitizeRule(input, id);
+      const index = list.findIndex((item) => item.id === id);
+      if (index >= 0) list[index] = rule; else list.push(rule);
+      db.setSecret('rules', list);
+      db.audit('rule.saved', { ruleId: id, name: rule.name });
+      return api.state();
+    },
+
+    deleteRule(id) {
+      const target = text(id, 64);
+      const list = (db.getSecret('rules') || []).filter((item) => item.id !== target);
+      db.setSecret('rules', list);
+      db.audit('rule.deleted', { ruleId: target });
+      return api.state();
+    },
+
+    async applyRulesToMessages(messageIds) {
+      const rules = (db.getSecret('rules') || []).filter((r) => r.enabled);
+      if (!rules.length) return 0;
+      let matched = 0;
+      for (const id of messageIds) {
+        let message;
+        try { message = db.getMessage(id); } catch { continue; }
+        if (message.folderRole !== 'inbox') continue;
+        const hits = matchingRules(rules, message);
+        if (!hits.length) continue;
+        matched += 1;
+        for (const rule of hits) {
+          const { actions } = rule;
+          if (actions.markRead && !message.read) await api.setRead([message.id], true).catch(() => {});
+          if (actions.flag && !message.flagged) await api.setFlagged([message.id], true).catch(() => {});
+          if (actions.category) {
+            db.setMessageCategory(message.id, actions.category);
+          }
+          if (actions.moveToRole === 'archive') await api.archive([message.id]).catch(() => {});
+          else if (actions.moveToRole === 'trash') await api.trash([message.id]).catch(() => {});
+          else if (actions.moveToRole === 'junk') await api.markSpam([message.id]).catch(() => {});
+        }
+      }
+      if (matched) emit('mail:changed', { newInbox: [] });
+      return matched;
+    },
+
+    async applyRules() {
+      const inbox = db.listMessages({ folderRole: 'inbox', threaded: false, limit: 2000 }).messages;
+      const count = await api.applyRulesToMessages(inbox.map((m) => m.id));
+      db.audit('rules.applied', { matched: count });
+      return { matched: count, state: api.state() };
+    },
+
+    // Calendar (.ics) invitations ------------------------------------------------
+    async respondInvite(messageId, status) {
+      const valid = ['ACCEPTED', 'DECLINED', 'TENTATIVE'];
+      const partstat = valid.includes(status) ? status : 'ACCEPTED';
+      const message = db.getMessage(text(messageId, 200));
+      const content = await openOne(message);
+      const invite = content.invite;
+      if (!invite) throw new Error('This message does not contain a calendar invitation.');
+      const account = db.getAccount(message.accountId);
+      const organizerEmail = invite.organizer?.email || content.fromAddress || message.fromAddress;
+      if (!organizerEmail) throw new Error('Could not find the organizer address.');
+      const ics = buildInviteReply({
+        invite,
+        attendeeEmail: account.email,
+        attendeeName: account.displayName || '',
+        status: partstat,
+      });
+      const label = { ACCEPTED: 'Accepted', DECLINED: 'Declined', TENTATIVE: 'Tentative' }[partstat];
+      const summary = invite.summary || content.subject || 'Meeting';
+      await api.approveAndSend({
+        accountId: account.id,
+        to: organizerEmail,
+        subject: `${label}: ${summary}`,
+        body: `${label}: ${summary}`,
+        inReplyTo: content.messageId || undefined,
+        references: [content.references, content.messageId].filter(Boolean).join(' ') || undefined,
+        attachments: [{
+          filename: 'invite.ics',
+          contentType: 'text/calendar; method=REPLY; charset=UTF-8',
+          size: Buffer.byteLength(ics, 'utf8'),
+          content: Buffer.from(ics, 'utf8').toString('base64'),
+        }],
+      });
+      const responses = db.getSecret('inviteResponses') || {};
+      if (invite.uid) responses[invite.uid] = partstat;
+      responses[message.id] = partstat;
+      db.setSecret('inviteResponses', responses);
+      db.audit('invite.responded', { messageId: message.id, status: partstat, to: organizerEmail });
+      return { status: partstat, state: api.state() };
+    },
+
+    // Portable encrypted backup & restore ----------------------------------------
+    exportBackupBuffer({ passphrase, includeSecrets = false } = {}) {
+      const payload = buildBackupPayload(db, { includeSecrets: Boolean(includeSecrets) });
+      const buffer = encryptBackup(payload, passphrase);
+      db.audit('backup.exported', {
+        projects: payload.projects.length,
+        accounts: payload.accounts.length,
+        includeSecrets: Boolean(includeSecrets),
+      });
+      return buffer;
+    },
+
+    importBackupBuffer({ buffer, passphrase } = {}) {
+      const payload = decryptBackup(buffer, passphrase);
+      const summary = restoreBackupPayload(db, payload);
+      return { summary, state: api.state() };
     },
 
     audit() {

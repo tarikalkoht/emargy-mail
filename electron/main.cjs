@@ -16,6 +16,7 @@ const { DEFAULT_SETTINGS } = require('./api.cjs');
 const { migrateLegacyStore } = require('./migrate.cjs');
 const { appUserModelId } = require('./core.cjs');
 const { createPrinter } = require('./print.cjs');
+const { LocalMcpServer } = require('./mcp.cjs');
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || (!app.isPackaged && !process.env.EMARGY_USE_DIST ? 'http://127.0.0.1:5173' : null);
 const SAFE_EXTERNAL = new Set(['https:', 'http:', 'mailto:']);
@@ -30,6 +31,7 @@ let updater;
 let importance;
 let reminders;
 let printer;
+let mcp;
 let tray = null;
 let trayIcon = null;
 let quitting = false;
@@ -343,6 +345,7 @@ function registerHandlers() {
       if (result.settings.autoUpdate) updater.start(1000);
       else updater.stop();
     }
+    if (changes && 'mcpEnabled' in changes) mcp?.syncWithSettings().catch(() => {});
     return result;
   });
   handle('ai:status', () => ai.status());
@@ -388,6 +391,7 @@ function registerHandlers() {
   handle('app:quit', () => { quitting = true; app.quit(); return true; });
   handle('clipboard:write', (value) => { clipboard.writeText(String(value ?? '').slice(0, 200_000)); return true; });
   handle('project:create', (input) => api.createProject(input));
+  handle('project:update', (id, input) => api.updateProject(id, input));
   handle('project:delete', (id) => api.deleteProject(id));
   handle('account:detect', (email) => api.detectServers(email));
   handle('account:add', (input) => api.addAccount(input));
@@ -451,6 +455,37 @@ function registerHandlers() {
   handle('outbox:retry', (id) => api.retryOutbox(id));
   handle('outbox:remove', (id) => api.removeOutbox(id));
   handle('audit:list', () => api.audit());
+  handle('template:save', (input) => api.saveTemplate(input));
+  handle('template:delete', (id) => api.deleteTemplate(id));
+  handle('rule:save', (input) => api.saveRule(input));
+  handle('rule:delete', (id) => api.deleteRule(id));
+  handle('rule:apply', () => api.applyRules());
+  handle('invite:respond', ({ messageId, status }) => api.respondInvite(messageId, status));
+  handle('mcp:status', () => mcp.status());
+  handle('mcp:rotateToken', () => mcp.rotateToken());
+  handle('link:open', (url) => openExternalSafely(url));
+
+  handle('backup:export', async ({ passphrase, includeSecrets = false } = {}) => {
+    const buffer = api.exportBackupBuffer({ passphrase, includeSecrets });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const result = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: `emargy-mail-backup-${stamp}.emargy`,
+      filters: [{ name: 'Emargy Backup', extensions: ['emargy'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    fs.writeFileSync(result.filePath, buffer, { mode: 0o600 });
+    return { path: result.filePath, bytes: buffer.length };
+  });
+
+  handle('backup:import', async ({ passphrase } = {}) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openFile'],
+      filters: [{ name: 'Emargy Backup', extensions: ['emargy'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const buffer = fs.readFileSync(result.filePaths[0]);
+    return api.importBackupBuffer({ buffer, passphrase });
+  });
 
   handle('compose:pickImage', async () => {
     const result = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] });
@@ -641,8 +676,11 @@ app.whenReady().then(() => {
   const forward = (channel, payload) => {
     emit(channel, payload);
     if (channel === 'mail:changed') {
+      if (payload?.newInbox?.length) {
+        api?.applyRulesToMessages(payload.newInbox.map((m) => m.id)).catch(() => {});
+        importance?.poke();
+      }
       notifyNewMail(payload);
-      if (payload?.newInbox?.length) importance?.poke();
     }
   };
   // EMARGY_INITIAL_WINDOW only exists so tests can use a small mailbox.
@@ -668,6 +706,7 @@ app.whenReady().then(() => {
   });
   reminders = new ReminderWatcher({ db, sync, emit: forward, notify: notifyReminder });
   printer = createPrinter({ BrowserWindow, session, parent: () => mainWindow });
+  mcp = new LocalMcpServer({ db, api });
   registerHandlers();
   createTray();
   createWindow();
@@ -677,6 +716,7 @@ app.whenReady().then(() => {
   sync.start();
   outbox.start();
   reminders.start();
+  mcp.syncWithSettings().catch(() => {});
   if (api.state().settings.autoUpdate) updater.start();
   // Keep the local copy within the chosen retention: shortly after start, then daily.
   const upkeep = () => { try { api.maintainStorage(); } catch { /* next round */ } };
@@ -696,6 +736,7 @@ app.on('before-quit', (event) => {
   stopping = true;
   outbox?.stop();
   reminders?.stop();
+  mcp?.stop().catch(() => {});
   sync.stop().finally(() => {
     db?.close();
     app.quit();

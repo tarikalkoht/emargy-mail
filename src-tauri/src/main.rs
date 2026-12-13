@@ -1,0 +1,438 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod sidecar;
+mod vault_key;
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
+use serde_json::{json, Value};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, Theme, WindowEvent};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_shell::ShellExt;
+
+use crate::sidecar::{SidecarBridge, SidecarInit};
+
+pub struct QuittingFlag(pub AtomicBool);
+
+struct AppState {
+    sidecar: Arc<SidecarBridge>,
+    store_build: bool,
+    portable: bool,
+    version: String,
+}
+
+fn is_store_build(exe_dir: &std::path::Path) -> bool {
+    if std::env::var("EMARGY_STORE").ok().as_deref() == Some("1") {
+        return true;
+    }
+    if exe_dir.join("store-build.flag").exists() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        let s = exe_dir.to_string_lossy().to_ascii_lowercase();
+        if s.contains("\\windowsapps\\emargy.emargymail") {
+            return true;
+        }
+    }
+    false
+}
+
+fn resolve_sidecar_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+    let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_dir = exe_path.parent().ok_or("Executable directory missing.")?;
+
+    // Production packaged layout: emargy-node(.exe) next to app binary, backend in resource_dir/resources/backend
+    #[cfg(windows)]
+    let bin_name = "emargy-node.exe";
+    #[cfg(not(windows))]
+    let bin_name = "emargy-node";
+
+    let mut node_candidates = vec![exe_dir.join(bin_name)];
+    if let Ok(res_dir) = app.path().resource_dir() {
+        node_candidates.push(res_dir.join(bin_name));
+    }
+
+    // Development fallback: system `node` + workspace `electron/sidecar.cjs`
+    let packaged_node = node_candidates.into_iter().find(|p| p.exists());
+
+    let mut script_candidates = Vec::new();
+    if let Ok(res_dir) = app.path().resource_dir() {
+        script_candidates.push(res_dir.join("resources").join("backend").join("electron").join("sidecar.cjs"));
+        script_candidates.push(res_dir.join("backend").join("electron").join("sidecar.cjs"));
+    }
+    script_candidates.push(exe_dir.join("resources").join("backend").join("electron").join("sidecar.cjs"));
+    // Dev mode (running from src-tauri/target/debug)
+    if let Some(repo) = exe_dir.ancestors().nth(3) {
+        script_candidates.push(repo.join("electron").join("sidecar.cjs"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        script_candidates.push(cwd.join("electron").join("sidecar.cjs"));
+        if let Some(parent) = cwd.parent() {
+            script_candidates.push(parent.join("electron").join("sidecar.cjs"));
+        }
+    }
+
+    let script_path = script_candidates
+        .into_iter()
+        .find(|p| p.exists())
+        .ok_or_else(|| "Could not locate electron/sidecar.cjs.".to_string())?;
+
+    let node_path = packaged_node.unwrap_or_else(|| {
+        #[cfg(windows)]
+        {
+            PathBuf::from("node.exe")
+        }
+        #[cfg(not(windows))]
+        {
+            PathBuf::from("node")
+        }
+    });
+
+    Ok((node_path, script_path))
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn rpc(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    quitting: State<'_, QuittingFlag>,
+    channel: String,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    match channel.as_str() {
+        "app:info" => Ok(json!({
+            "platform": if cfg!(windows) { "win32" } else { "linux" },
+            "store": state.store_build,
+            "portable": state.portable,
+            "version": state.version,
+            "titleBar": 0,
+            "shell": "tauri"
+        })),
+        "app:quit" => {
+            quitting.0.store(true, Ordering::SeqCst);
+            state.sidecar.shutdown().await;
+            app.exit(0);
+            Ok(Value::Bool(true))
+        }
+        "window:theme" => {
+            if let Some(win) = app.get_webview_window("main") {
+                let mode = args.first().and_then(|v| v.as_str()).unwrap_or("system");
+                let theme = match mode {
+                    "dark" => Some(Theme::Dark),
+                    "light" => Some(Theme::Light),
+                    _ => None,
+                };
+                let _ = win.set_theme(theme);
+            }
+            Ok(Value::Bool(true))
+        }
+        "clipboard:write" => {
+            let text = args.first().and_then(|v| v.as_str()).unwrap_or("");
+            let clipped: String = text.chars().take(200_000).collect();
+            app.clipboard().write_text(clipped).map_err(|e| e.to_string())?;
+            Ok(Value::Bool(true))
+        }
+        "badge:set" => {
+            let label = args
+                .first()
+                .and_then(|v| v.get("label"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if let Some(tray) = app.tray_by_id("main-tray") {
+                let tip = if label.is_empty() {
+                    "Emargy Mail".to_string()
+                } else {
+                    format!("Emargy Mail ({})", label)
+                };
+                let _ = tray.set_tooltip(Some(&tip));
+            }
+            Ok(Value::Bool(true))
+        }
+        "link:open" => {
+            let url = args.first().and_then(|v| v.as_str()).unwrap_or("");
+            let lower = url.to_ascii_lowercase();
+            if lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:") {
+                #[allow(deprecated)]
+                app.shell().open(url, None).map_err(|e| e.to_string())?;
+                Ok(Value::Bool(true))
+            } else {
+                Err("Blocked unsafe link protocol.".to_string())
+            }
+        }
+        "compose:pickImage" => {
+            let picked = app
+                .dialog()
+                .file()
+                .add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp"])
+                .blocking_pick_file();
+            let Some(file_path) = picked.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            let meta = fs::metadata(&file_path).map_err(|e| e.to_string())?;
+            if meta.len() > 5 * 1024 * 1024 {
+                return Err("Images must be smaller than 5 MB.".to_string());
+            }
+            let bytes = fs::read(&file_path).map_err(|e| e.to_string())?;
+            let ext = file_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png")
+                .to_ascii_lowercase();
+            let mime = if ext == "jpg" { "jpeg" } else { ext.as_str() };
+            Ok(Value::String(format!("data:image/{};base64,{}", mime, B64.encode(&bytes))))
+        }
+        "compose:pickFiles" => {
+            let picked = app.dialog().file().blocking_pick_files();
+            let Some(files) = picked else {
+                return Ok(Value::Array(vec![]));
+            };
+            let mut out = Vec::new();
+            for fp in files {
+                let Ok(path) = fp.into_path() else { continue };
+                let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
+                if meta.len() > 20 * 1024 * 1024 {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+                    return Err(format!("{} is larger than 20 MB.", name));
+                }
+                let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("attachment");
+                out.push(json!({
+                    "filename": name,
+                    "contentType": "application/octet-stream",
+                    "size": bytes.len(),
+                    "content": B64.encode(&bytes),
+                }));
+            }
+            Ok(Value::Array(out))
+        }
+        "attachment:save" => {
+            let fetched = state.sidecar.call("attachment:fetch", args.clone()).await?;
+            let filename = fetched
+                .get("filename")
+                .and_then(|v| v.as_str())
+                .unwrap_or("attachment")
+                .to_string();
+            let b64 = fetched
+                .get("contentBase64")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let bytes = B64.decode(b64).map_err(|e| e.to_string())?;
+            let saved = app
+                .dialog()
+                .file()
+                .set_file_name(&filename)
+                .blocking_save_file();
+            let Some(dest) = saved.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+            let msg_id = args
+                .first()
+                .and_then(|v| v.get("messageId"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let _ = state
+                .sidecar
+                .call("attachment:audited", vec![json!({ "messageId": msg_id, "filename": filename })])
+                .await;
+            Ok(Value::String(dest.to_string_lossy().to_string()))
+        }
+        "backup:export" => {
+            let exported = state.sidecar.call("backup:exportBuffer", args).await?;
+            let b64 = exported
+                .get("contentBase64")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let bytes = B64.decode(b64).map_err(|e| e.to_string())?;
+            let saved = app
+                .dialog()
+                .file()
+                .set_file_name("emargy-mail-backup.emargy")
+                .add_filter("Emargy Backup", &["emargy"])
+                .blocking_save_file();
+            let Some(dest) = saved.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+            Ok(json!({ "path": dest.to_string_lossy(), "bytes": bytes.len() }))
+        }
+        "backup:import" => {
+            let passphrase = args
+                .first()
+                .and_then(|v| v.get("passphrase"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let picked = app
+                .dialog()
+                .file()
+                .add_filter("Emargy Backup", &["emargy"])
+                .blocking_pick_file();
+            let Some(src) = picked.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            let bytes = fs::read(&src).map_err(|e| e.to_string())?;
+            state
+                .sidecar
+                .call(
+                    "backup:importBuffer",
+                    vec![json!({
+                        "contentBase64": B64.encode(&bytes),
+                        "passphrase": passphrase,
+                    })],
+                )
+                .await
+        }
+        _ => state.sidecar.call(&channel, args).await,
+    }
+}
+
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Emargy Mail", true, None::<&str>)?;
+    let compose = MenuItem::with_id(app, "compose", "New message", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &compose, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .tooltip("Emargy Mail")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show_main_window(app),
+            "compose" => {
+                show_main_window(app);
+                let _ = app.emit("compose:new", json!({}));
+            }
+            "quit" => {
+                if let Some(flag) = app.try_state::<QuittingFlag>() {
+                    flag.0.store(true, Ordering::SeqCst);
+                }
+                if let Some(st) = app.try_state::<AppState>() {
+                    let sc = Arc::clone(&st.sidecar);
+                    tauri::async_runtime::block_on(async move { sc.shutdown().await });
+                }
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    let _ = builder.build(app)?;
+    Ok(())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            show_main_window(app);
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .manage(QuittingFlag(AtomicBool::new(false)))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+            let exe_dir = exe_path.parent().ok_or("Executable directory missing.")?;
+            let store_build = is_store_build(exe_dir);
+            let portable = exe_dir.join("portable.flag").exists()
+                || std::env::var("EMARGY_PORTABLE").ok().as_deref() == Some("1");
+            let version = app.package_info().version.to_string();
+
+            let data_dir = vault_key::resolve_data_dir()?;
+            let key = vault_key::load_or_create_vault_key(&data_dir)?;
+            let (node_path, script_path) = resolve_sidecar_paths(&handle)?;
+
+            let sidecar = tauri::async_runtime::block_on(SidecarBridge::spawn(
+                handle.clone(),
+                SidecarInit {
+                    node_path,
+                    script_path,
+                    data_dir,
+                    vault_key_b64: B64.encode(key),
+                    version: version.clone(),
+                    is_packaged: !cfg!(debug_assertions),
+                    store: store_build,
+                    portable,
+                },
+            ))?;
+
+            app.manage(AppState {
+                sidecar,
+                store_build,
+                portable,
+                version,
+            });
+
+            let _ = setup_tray(&handle);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                let is_quitting = app
+                    .try_state::<QuittingFlag>()
+                    .map(|f| f.0.load(Ordering::SeqCst))
+                    .unwrap_or(false);
+                if is_quitting {
+                    return;
+                }
+                let close_to_tray = app
+                    .try_state::<AppState>()
+                    .map(|st| {
+                        let sc = Arc::clone(&st.sidecar);
+                        tauri::async_runtime::block_on(async move {
+                            sc.call("settings:closeToTray", vec![])
+                                .await
+                                .ok()
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(true)
+                        })
+                    })
+                    .unwrap_or(true);
+                if close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if let Some(st) = app.try_state::<AppState>() {
+                    let sc = Arc::clone(&st.sidecar);
+                    tauri::async_runtime::block_on(async move { sc.shutdown().await });
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![rpc])
+        .run(tauri::generate_context!())
+        .expect("error while running Emargy Mail");
+}

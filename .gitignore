@@ -8,6 +8,9 @@ target/
 
 # Tauri bundles
 src-tauri/target/
+src-tauri/binaries/
+src-tauri/resources/
+src-tauri/gen/
 
 # Local state and secrets
 .env

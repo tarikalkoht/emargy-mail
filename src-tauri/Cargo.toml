@@ -1,0 +1,42 @@
+[package]
+name = "emargy-mail"
+version = "0.13.0"
+description = "Open-source, local-first email client for multiple projects and accounts."
+authors = ["Emargy LLC <info@emargy.com>"]
+license = "AGPL-3.0-only"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-autostart = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+aes-gcm = "0.10"
+rand = "0.8"
+tokio = { version = "1", features = ["sync", "io-util", "process", "rt-multi-thread", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Security_Cryptography",
+  "Win32_Foundation",
+  "Win32_System_Memory",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = "z"

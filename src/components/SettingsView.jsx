@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, HardDrive, ImagePlus, LoaderCircle, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, HardDrive, ImagePlus, LoaderCircle, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import { SceneArt } from './EmptyScene';
 import RichEditor from './RichEditor';
 import { ColorPicker, PROJECT_COLORS } from './AccountSetup';
@@ -8,7 +8,7 @@ import { classNames, formatSize, squarePicture } from '../lib/format';
 
 const api = window.emargy;
 const errorText = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-const TABS = ['general', 'notifications', 'appearance', 'accounts', 'signatures', 'projects', 'security'];
+const TABS = ['general', 'notifications', 'appearance', 'accounts', 'signatures', 'templates', 'rules', 'projects', 'security'];
 
 function Toggle({ checked, onChange, label, hint }) {
   return (
@@ -367,11 +367,23 @@ function Signatures({ t, state, setState, onToast }) {
 
 function Projects({ t, state, setState, onToast }) {
   const [project, setProject] = useState({ name: '', color: PROJECT_COLORS[1] });
+  const [editing, setEditing] = useState(null);
   const add = async (event) => {
     event.preventDefault();
     try {
       setState(await api.createProject(project));
       setProject({ name: '', color: PROJECT_COLORS[(state.projects.length + 2) % PROJECT_COLORS.length] });
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    if (!editing || !editing.name.trim()) return;
+    try {
+      setState(await api.updateProject(editing.id, { name: editing.name, color: editing.color }));
+      setEditing(null);
+      onToast(t('saved'));
     } catch (error) {
       onToast(errorText(error), 'error');
     }
@@ -391,11 +403,33 @@ function Projects({ t, state, setState, onToast }) {
       <p className="section-hint">{t('projectsOrderHint')}</p>
       {state.projects.map((p, index) => {
         const count = state.accounts.filter((a) => a.projectId === p.id).length;
+        const isEditing = editing?.id === p.id;
+        if (isEditing) {
+          return (
+            <form key={p.id} className="project-line project-edit" style={{ '--project': editing.color }} onSubmit={saveEdit} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }}>
+              <span className="project-swatch" />
+              <div className="project-edit-fields">
+                <input
+                  autoFocus
+                  dir="auto"
+                  value={editing.name}
+                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  placeholder={t('projectName')}
+                  aria-label={t('projectName')}
+                />
+                <ColorPicker t={t} value={editing.color} onChange={(color) => setEditing({ ...editing, color })} />
+              </div>
+              <button type="submit" className="button primary small" disabled={!editing.name.trim()}><Check size={14} />{t('save')}</button>
+              <button type="button" className="icon-button quiet" onClick={() => setEditing(null)} title={t('cancel')} aria-label={t('cancel')}><X size={15} /></button>
+            </form>
+          );
+        }
         return (
           <div key={p.id} className="project-line" style={{ '--project': p.color }}>
             <span className="project-swatch" />
-            <strong dir="auto">{p.name}</strong>
+            <span className="project-name"><strong dir="auto">{p.name}</strong></span>
             <small>{t('accountsCount', { n: count })}</small>
+            <button className="icon-button quiet" onClick={() => setEditing({ id: p.id, name: p.name, color: p.color })} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
             <button className="icon-button quiet" disabled={index === 0} onClick={() => move(index, -1)} title={t('moveUp')} aria-label={t('moveUp')}><ArrowUp size={15} /></button>
             <button className="icon-button quiet" disabled={index === state.projects.length - 1} onClick={() => move(index, 1)} title={t('moveDown')} aria-label={t('moveDown')}><ArrowDown size={15} /></button>
             <button className="icon-button quiet" disabled={count > 0} title={count ? t('deleteProjectBlocked') : t('delete')} onClick={async () => setState(await api.deleteProject(p.id))}><Trash2 size={15} /></button>
@@ -411,14 +445,283 @@ function Projects({ t, state, setState, onToast }) {
   );
 }
 
-function Security({ t, onView }) {
+function Templates({ t, state, setState, onToast }) {
+  const [editing, setEditing] = useState(null);
+  const [html, setHtml] = useState('');
+  useEffect(() => { if (editing) setHtml(editing.html || ''); }, [editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const templates = state.templates || [];
+  const save = async () => {
+    try {
+      setState(await api.saveTemplate({ id: editing.id, name: editing.name, subject: editing.subject || '', html }));
+      onToast(t('saved'));
+      setEditing(null);
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+  return (
+    <div className="settings-section">
+      <p className="section-hint">{t('templatesHint')}</p>
+      <div className="signature-list">
+        {templates.map((tpl) => (
+          <div key={tpl.id} className={classNames('signature-item', editing?.id === tpl.id && 'on')}>
+            <button onClick={() => setEditing({ ...tpl })} dir="auto">{tpl.name}</button>
+            <button className="icon-button quiet" onClick={async () => setState(await api.deleteTemplate(tpl.id))} aria-label={t('delete')}><Trash2 size={15} /></button>
+          </div>
+        ))}
+        {!templates.length && <p className="muted empty-note">{t('noTemplates')}</p>}
+        <button className="button ghost" onClick={() => setEditing({ name: '', subject: '', html: '' })}><Plus size={15} />{t('newTemplate')}</button>
+      </div>
+      {editing && (
+        <div className="signature-editor">
+          <label className="field"><span>{t('templateName')}</span><input dir="auto" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+          <label className="field"><span>{t('templateSubject')}</span><input dir="auto" value={editing.subject || ''} onChange={(e) => setEditing({ ...editing, subject: e.target.value })} /></label>
+          <RichEditor key={editing.id || 'new'} t={t} compact content={editing.html || '<p></p>'} onChange={setHtml} placeholder={t('templatePlaceholder')} onError={(m) => onToast(m, 'error')} />
+          <div className="setup-actions">
+            <button className="button ghost" onClick={() => setEditing(null)}>{t('cancel')}</button>
+            <button className="button primary" disabled={!editing.name.trim()} onClick={save}><Check size={15} />{t('saveTemplate')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Rules({ t, state, setState, onToast }) {
+  const rules = state.rules || [];
+  const [editing, setEditing] = useState(null);
+  const [running, setRunning] = useState(false);
+  const emptyRule = () => ({
+    name: '',
+    enabled: true,
+    projectId: 'all',
+    match: 'all',
+    conditions: [{ field: 'from', op: 'contains', value: '' }],
+    actions: { markRead: false, flag: false, category: '', moveToRole: '' },
+  });
+  const save = async () => {
+    try {
+      setState(await api.saveRule(editing));
+      onToast(t('saved'));
+      setEditing(null);
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+  const runNow = async () => {
+    setRunning(true);
+    try {
+      const res = await api.applyRules();
+      setState(res.state);
+      onToast(t('rulesApplied', { n: res.matched }));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    } finally {
+      setRunning(false);
+    }
+  };
+  const toggleRule = async (rule) => {
+    try {
+      setState(await api.saveRule({ ...rule, enabled: !rule.enabled }));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+  return (
+    <div className="settings-section">
+      <p className="section-hint">{t('rulesHint')}</p>
+      <div className="rules-toolbar">
+        <button className="button ghost" onClick={() => setEditing(emptyRule())}><Plus size={15} />{t('newRule')}</button>
+        {!!rules.length && (
+          <button className="button ghost" disabled={running} onClick={runNow}>
+            {running ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}{t('ruleRunNow')}
+          </button>
+        )}
+      </div>
+      {!rules.length && !editing && <p className="muted empty-note">{t('noRules')}</p>}
+      {rules.map((rule) => (
+        <div key={rule.id} className="project-line">
+          <input type="checkbox" role="switch" checked={rule.enabled !== false} onChange={() => toggleRule(rule)} aria-label={rule.name} />
+          <span className="project-name">
+            <strong dir="auto">{rule.name}</strong>
+          </span>
+          <button className="icon-button quiet" onClick={() => setEditing(structuredClone(rule))} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
+          <button className="icon-button quiet" onClick={async () => setState(await api.deleteRule(rule.id))} title={t('delete')} aria-label={t('delete')}><Trash2 size={15} /></button>
+        </div>
+      ))}
+      {editing && (
+        <div className="signature-editor rule-editor">
+          <div className="card-grid">
+            <label className="field"><span>{t('ruleName')}</span><input dir="auto" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+            <label className="field">
+              <span>{t('ruleProject')}</span>
+              <select value={editing.projectId || 'all'} onChange={(e) => setEditing({ ...editing, projectId: e.target.value })}>
+                <option value="all">{t('ruleAllProjects')}</option>
+                {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="rule-conditions">
+            <div className="rule-cond-head">
+              <span>{t('ruleMatch')}</span>
+              <select value={editing.match} onChange={(e) => setEditing({ ...editing, match: e.target.value })}>
+                <option value="all">{t('ruleMatchAll')}</option>
+                <option value="any">{t('ruleMatchAny')}</option>
+              </select>
+            </div>
+            {editing.conditions.map((cond, idx) => (
+              <div key={idx} className="rule-cond-row">
+                <select value={cond.field} onChange={(e) => { const next = [...editing.conditions]; next[idx] = { ...cond, field: e.target.value }; setEditing({ ...editing, conditions: next }); }}>
+                  <option value="from">{t('ruleField_from')}</option>
+                  <option value="to">{t('ruleField_to')}</option>
+                  <option value="subject">{t('ruleField_subject')}</option>
+                </select>
+                <select value={cond.op} onChange={(e) => { const next = [...editing.conditions]; next[idx] = { ...cond, op: e.target.value }; setEditing({ ...editing, conditions: next }); }}>
+                  <option value="contains">{t('ruleOp_contains')}</option>
+                  <option value="equals">{t('ruleOp_equals')}</option>
+                  <option value="endsWith">{t('ruleOp_endsWith')}</option>
+                </select>
+                <input dir="auto" value={cond.value} placeholder={t('ruleValuePlaceholder')} onChange={(e) => { const next = [...editing.conditions]; next[idx] = { ...cond, value: e.target.value }; setEditing({ ...editing, conditions: next }); }} />
+                {editing.conditions.length > 1 && (
+                  <button type="button" className="icon-button quiet" onClick={() => setEditing({ ...editing, conditions: editing.conditions.filter((_, i) => i !== idx) })} aria-label={t('remove')}><X size={14} /></button>
+                )}
+              </div>
+            ))}
+            <button type="button" className="button ghost small" onClick={() => setEditing({ ...editing, conditions: [...editing.conditions, { field: 'subject', op: 'contains', value: '' }] })}><Plus size={14} />{t('addCondition')}</button>
+          </div>
+          <div className="rule-actions-box">
+            <strong>{t('ruleActions')}</strong>
+            <div className="card-grid">
+              <label className="check"><input type="checkbox" checked={Boolean(editing.actions.markRead)} onChange={(e) => setEditing({ ...editing, actions: { ...editing.actions, markRead: e.target.checked } })} />{t('ruleMarkRead')}</label>
+              <label className="check"><input type="checkbox" checked={Boolean(editing.actions.flag)} onChange={(e) => setEditing({ ...editing, actions: { ...editing.actions, flag: e.target.checked } })} />{t('ruleFlag')}</label>
+              <label className="field">
+                <span>{t('ruleCategory')}</span>
+                <select value={editing.actions.category || ''} onChange={(e) => setEditing({ ...editing, actions: { ...editing.actions, category: e.target.value } })}>
+                  <option value="">{t('ruleNoChange')}</option>
+                  <option value="primary">{t('tab_primary')}</option>
+                  <option value="promotions">{t('tab_promotions')}</option>
+                  <option value="social">{t('tab_social')}</option>
+                  <option value="updates">{t('tab_updates')}</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>{t('ruleMove')}</span>
+                <select value={editing.actions.moveToRole || ''} onChange={(e) => setEditing({ ...editing, actions: { ...editing.actions, moveToRole: e.target.value } })}>
+                  <option value="">{t('ruleMoveNone')}</option>
+                  <option value="archive">{t('archive')}</option>
+                  <option value="trash">{t('folder_trash')}</option>
+                  <option value="junk">{t('folder_junk')}</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div className="setup-actions">
+            <button className="button ghost" onClick={() => setEditing(null)}>{t('cancel')}</button>
+            <button className="button primary" disabled={!editing.name.trim()} onClick={save}><Check size={15} />{t('saveRule')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Security({ t, state, setState, onView, onToast }) {
+  const [passphrase, setPassphrase] = useState('');
+  const [includeSecrets, setIncludeSecrets] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [mcp, setMcp] = useState(null);
+  const s = state.settings;
+  useEffect(() => { api.mcpStatus?.().then(setMcp).catch(() => {}); }, [s.mcpEnabled, s.mcpAllowDrafts]);
+
+  const update = async (changes) => {
+    const next = await api.updateSettings(changes);
+    setState(next);
+    api.mcpStatus?.().then(setMcp).catch(() => {});
+  };
+
+  const doExport = async () => {
+    setBusy(true);
+    try {
+      const res = await api.exportBackup({ passphrase, includeSecrets });
+      if (res) { setPassphrase(''); onToast(t('backupExported')); }
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doImport = async () => {
+    setBusy(true);
+    try {
+      const res = await api.importBackup({ passphrase });
+      if (res) {
+        setState(res.state);
+        setPassphrase('');
+        onToast(t('backupImported', res.summary));
+      }
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyMcpConfig = async () => {
+    if (!mcp) return;
+    const snippet = JSON.stringify({
+      mcpServers: {
+        'emargy-mail': {
+          url: mcp.url,
+          headers: { Authorization: `Bearer ${mcp.token}` },
+        },
+      },
+    }, null, 2);
+    await api.copyText(snippet);
+    onToast(t('copied'));
+  };
+
   return (
     <div className="settings-section">
       <ul className="security-list">
         {['sec1', 'sec2', 'sec3', 'sec4', 'sec5', 'sec6', 'sec7'].map((key) => <li key={key}><ShieldCheck size={16} />{t(key)}</li>)}
       </ul>
       <p className="section-hint">{t('dataLocation')}</p>
-      <button className="button ghost" onClick={() => onView('activity')}>{t('openActivity')}</button>
+      <div><button className="button ghost" onClick={() => onView('activity')}>{t('openActivity')}</button></div>
+
+      <section className="settings-card security-box">
+        <h3>{t('backupTitle')}</h3>
+        <p className="section-hint">{t('backupHint')}</p>
+        <label className="field">
+          <span>{t('backupPassphrase')}</span>
+          <input type="password" dir="ltr" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={includeSecrets} onChange={(e) => setIncludeSecrets(e.target.checked)} />
+          {t('backupIncludeSecrets')}
+        </label>
+        <div className="security-actions">
+          <button className="button primary" disabled={busy || passphrase.length < 8} onClick={doExport}><Download size={15} />{t('backupExport')}</button>
+          <button className="button ghost" disabled={busy || passphrase.length < 8} onClick={doImport}><Upload size={15} />{t('backupImport')}</button>
+        </div>
+      </section>
+
+      <section className="settings-card security-box">
+        <h3>{t('mcpTitle')}</h3>
+        <p className="section-hint">{t('mcpHint')}</p>
+        <Toggle label={t('mcpEnable')} hint={mcp?.running ? `${t('mcpRunning')} · ${mcp.url}` : t('mcpStopped')} checked={Boolean(s.mcpEnabled)} onChange={(v) => update({ mcpEnabled: v })} />
+        <Toggle label={t('mcpAllowDrafts')} hint={t('mcpAllowDraftsHint')} checked={s.mcpAllowDrafts !== false} onChange={(v) => update({ mcpAllowDrafts: v })} />
+        {mcp && s.mcpEnabled && (
+          <div className="mcp-details">
+            <div className="mcp-line"><span>{t('mcpEndpoint')}</span><code dir="ltr">{mcp.url}</code></div>
+            <div className="mcp-line"><span>{t('mcpToken')}</span><code dir="ltr">{mcp.token.slice(0, 8)}••••••••</code></div>
+            <div className="security-actions">
+              <button className="button ghost small" onClick={copyMcpConfig}><Copy size={14} />{t('mcpCopyConfig')}</button>
+              <button className="button ghost small" onClick={async () => { setMcp(await api.mcpRotateToken()); onToast(t('saved')); }}><RefreshCw size={14} />{t('mcpRotateToken')}</button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -482,8 +785,10 @@ export default function SettingsView({ t, state, setState, language, onToast, on
           {tab === 'appearance' && <Appearance t={t} state={state} setState={setState} onToast={onToast} onSceneChanged={onSceneChanged} />}
           {tab === 'accounts' && <AccountsByProject t={t} state={state} setState={setState} onToast={onToast} onAddAccount={onAddAccount} />}
           {tab === 'signatures' && <Signatures t={t} state={state} setState={setState} onToast={onToast} />}
+          {tab === 'templates' && <Templates t={t} state={state} setState={setState} onToast={onToast} />}
+          {tab === 'rules' && <Rules t={t} state={state} setState={setState} onToast={onToast} />}
           {tab === 'projects' && <Projects t={t} state={state} setState={setState} onToast={onToast} />}
-          {tab === 'security' && <Security t={t} onView={onView} />}
+          {tab === 'security' && <Security t={t} state={state} setState={setState} onView={onView} onToast={onToast} />}
         </div>
       </div>
     </div>

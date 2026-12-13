@@ -36,7 +36,7 @@ Works with Gmail (app password), Outlook.com, Hotmail and Microsoft 365 (Sign in
 
 Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**What's new in this version:** First Store release.
+**What's new in this version:** Smaller, faster Tauri 2 desktop shell (seamless upgrade from 0.12); rename & recolor projects; Arabic RTL polish; encrypted portable backup & restore; calendar meeting invitations (.ics) with Accept/Maybe/Decline; reply templates; conditional mail rules; and an optional permissioned local MCP server for AI agents.
 
 **Features (one per line):**
 - Projects that group mailboxes by client or business
@@ -88,7 +88,7 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
 مفتوح المصدر بترخيص AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**ما الجديد:** أول إصدار على المتجر.
+**ما الجديد:** انتقال إلى بيئة Tauri 2 الأخف والأصغر حجماً (مع حفظ كل بياناتك تلقائياً)؛ تعديل اسم ولون المشاريع وإصلاحات في العربية؛ النسخ الاحتياطي والاسترداد المشفّر بكلمة مرور؛ دعوات الاجتماعات (.ics) مع قبول/رفض/ربما؛ قوالب الردود الجاهزة؛ قواعد البريد التلقائية؛ وخادم MCP محلي اختياري لوكلاء الذكاء الاصطناعي.
 
 **الميزات:**
 - مشاريع تجمع صناديق البريد حسب العميل أو الشركة

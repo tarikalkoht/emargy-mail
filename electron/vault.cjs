@@ -16,7 +16,14 @@ const TAG_LENGTH = 16;
  * if it is copied to another machine or user account.
  */
 class Vault {
-  constructor({ keyFile, protect, unprotect }) {
+  constructor({ keyFile, protect, unprotect, rawKey }) {
+    if (rawKey) {
+      const buf = Buffer.isBuffer(rawKey) ? rawKey : Buffer.from(rawKey, 'base64');
+      if (buf.length !== 32) throw new Error('The local encryption key is invalid.');
+      this.keyFile = keyFile || null;
+      this.key = buf;
+      return;
+    }
     if (typeof protect !== 'function' || typeof unprotect !== 'function') {
       throw new Error('Vault requires OS key protection functions.');
     }

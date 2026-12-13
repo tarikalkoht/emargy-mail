@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BellRing, CalendarClock, ChevronDown, LoaderCircle, Paperclip, Send, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
+import { BellRing, CalendarClock, ChevronDown, FileText, LoaderCircle, Paperclip, Send, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
 import RichEditor, { setSignature } from './RichEditor';
 import RecipientInput from './RecipientInput';
 import Modal from './Modal';
@@ -16,7 +16,7 @@ function signatureFor(account, signatures, mode) {
   return signatures.find((s) => s.id === id) || null;
 }
 
-export default function Composer({ t, language, accounts, signatures, settings, initial, inline = false, onClose, onSent, onToast }) {
+export default function Composer({ t, language, accounts, signatures, templates = [], settings, initial, inline = false, onClose, onSent, onToast }) {
   const mode = initial?.mode || 'new';
   const [fields, setFields] = useState(() => ({
     accountId: initial?.accountId || accounts[0]?.id || '',
@@ -31,6 +31,7 @@ export default function Composer({ t, language, accounts, signatures, settings, 
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [sigMenu, setSigMenu] = useState(false);
+  const [tplMenu, setTplMenu] = useState(false);
   const [aiMenu, setAiMenu] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [laterMenu, setLaterMenu] = useState(false);
@@ -115,6 +116,17 @@ export default function Composer({ t, language, accounts, signatures, settings, 
     setSignature(editorRef.current, signatures.find((s) => s.id === id)?.html || '');
     setSigMenu(false);
     touch();
+  };
+
+  const applyTemplate = (template) => {
+    setTplMenu(false);
+    if (!template) return;
+    if (template.subject && !fields.subject.trim()) set('subject', template.subject);
+    const editor = editorRef.current;
+    if (editor && template.html) {
+      editor.chain().focus('start').insertContent(template.html).run();
+      touch();
+    }
   };
 
   // Works on the selection, or on what the writer typed (above the signature and the quote).
@@ -279,7 +291,16 @@ export default function Composer({ t, language, accounts, signatures, settings, 
         </span>
         <button className="button ghost" onClick={addFiles}><Paperclip size={16} />{t('attach')}</button>
         <span className="tool-menu">
-          <button className="button ghost" onClick={() => setSigMenu(!sigMenu)}>{signatures.find((s) => s.id === signatureId)?.name || t('noSignature')}<ChevronDown size={14} /></button>
+          <button className="button ghost" onClick={() => { setSigMenu(false); setTplMenu(!tplMenu); }}><FileText size={15} />{t('insertTemplate')}<ChevronDown size={14} /></button>
+          {tplMenu && (
+            <div className="menu up">
+              {templates.map((tpl) => <button key={tpl.id} onClick={() => applyTemplate(tpl)} dir="auto">{tpl.name}</button>)}
+              {!templates.length && <span className="menu-note">{t('createTemplateHint')}</span>}
+            </div>
+          )}
+        </span>
+        <span className="tool-menu">
+          <button className="button ghost" onClick={() => { setTplMenu(false); setSigMenu(!sigMenu); }}>{signatures.find((s) => s.id === signatureId)?.name || t('noSignature')}<ChevronDown size={14} /></button>
           {sigMenu && (
             <div className="menu up">
               <button onClick={() => chooseSignature('')}>{t('noSignature')}</button>

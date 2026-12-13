@@ -582,6 +582,7 @@ export default function App() {
       language={language}
       accounts={state.accounts}
       signatures={state.signatures}
+      templates={state.templates || []}
       settings={state.settings}
       initial={composer.initial}
       inline={composer.inline}
@@ -595,7 +596,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-    <TopBar t={t} search={search} onSearch={(value) => { setSearch(value); if (view !== 'mail') setView('mail'); }} searchRef={searchRef} scopeLabel={scope.kind === 'unified' && scope.role === 'inbox' ? '' : title} />
+    <TopBar t={t} search={search} onSearch={(value) => { setSearch(value); if (view !== 'mail') setView('mail'); }} searchRef={searchRef} scopeLabel={view === 'mail' ? (scope.kind === 'unified' && scope.role === 'inbox' ? '' : title) : ''} />
     {update && ['ready', 'available'].includes(update.state) && updateHidden !== update.version && (
       <UpdateBar t={t} update={update} onLater={() => setUpdateHidden(update.version)} onError={(error) => showToast(errorText(error), 'error')} />
     )}

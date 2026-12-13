@@ -1,3 +1,4 @@
+import './bridge';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 // Bundled with the app (no font service is contacted). Covers Arabic and Latin.

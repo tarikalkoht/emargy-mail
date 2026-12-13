@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, Archive, BellOff, BellRing, ChevronDown, Download, FileText, Flag, Forward, FolderInput, ImageOff, Languages, LoaderCircle, Mail, MailOpen, Paperclip, Printer, Reply, ReplyAll, ShieldAlert, ShieldCheck, Sparkles, Trash2,
+  AlarmClock, Archive, BellOff, BellRing, Calendar, Check, ChevronDown, Download, ExternalLink, FileText, Flag, Forward, FolderInput, HelpCircle, ImageOff, Languages, LoaderCircle, Mail, MailOpen, MapPin, Paperclip, Printer, Reply, ReplyAll, ShieldAlert, ShieldCheck, Sparkles, Trash2, X,
 } from 'lucide-react';
 import { DeliveryBadge, TrustBadge } from './MessageList';
 import AiPanel from './AiPanel';
@@ -34,7 +34,68 @@ function Avatar({ value, size = 36, pictures }) {
   return <span className="avatar" style={{ '--hue': senderHue(value), width: size, height: size }} aria-hidden="true">{initial(value)}</span>;
 }
 
-function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe }) {
+function InviteCard({ message, t, language, onRespond }) {
+  const invite = message.content?.invite;
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(message.inviteStatus || null);
+  useEffect(() => { setStatus(message.inviteStatus || null); }, [message.id, message.inviteStatus]);
+  if (!invite) return null;
+  const cancelled = invite.method === 'CANCEL';
+  const respond = async (nextStatus) => {
+    setBusy(true);
+    try {
+      await onRespond(message.id, nextStatus);
+      setStatus(nextStatus);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={classNames('invite-card', cancelled && 'cancelled')}>
+      <div className="invite-head">
+        <Calendar size={18} />
+        <div className="invite-title">
+          <strong dir="auto">{invite.summary || message.content.subject || t('inviteTitle')}</strong>
+          <small>{cancelled ? t('inviteCancelled') : t('inviteTitle')}{status ? ` · ${t(`inviteStatus_${status}`)}` : ''}</small>
+        </div>
+        {invite.joinUrl && !cancelled && (
+          <button className="button ghost small" onClick={() => window.emargy.openExternalUrl?.(invite.joinUrl)}>
+            <ExternalLink size={14} />{t('inviteJoin')}
+          </button>
+        )}
+      </div>
+      <dl className="invite-meta">
+        {invite.start && (
+          <>
+            <dt>{t('inviteWhen')}</dt>
+            <dd>{formatFullDate(invite.start, language)}{invite.end && !invite.allDay ? ` — ${formatFullDate(invite.end, language)}` : ''}</dd>
+          </>
+        )}
+        {invite.location && (
+          <>
+            <dt>{t('inviteWhere')}</dt>
+            <dd dir="auto"><MapPin size={13} className="inline-icon" /> {invite.location}</dd>
+          </>
+        )}
+        {invite.organizer?.email && (
+          <>
+            <dt>{t('inviteOrganizer')}</dt>
+            <dd dir="auto">{invite.organizer.name ? `${invite.organizer.name} (${invite.organizer.email})` : invite.organizer.email}</dd>
+          </>
+        )}
+      </dl>
+      {!cancelled && (
+        <div className="invite-actions">
+          <button className={classNames('button small', status === 'ACCEPTED' ? 'primary' : 'ghost')} disabled={busy} onClick={() => respond('ACCEPTED')}><Check size={14} />{t('inviteAccept')}</button>
+          <button className={classNames('button small', status === 'TENTATIVE' ? 'primary' : 'ghost')} disabled={busy} onClick={() => respond('TENTATIVE')}><HelpCircle size={14} />{t('inviteTentative')}</button>
+          <button className={classNames('button small', status === 'DECLINED' ? 'primary' : 'ghost')} disabled={busy} onClick={() => respond('DECLINED')}><X size={14} />{t('inviteDecline')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe, onRespondInvite }) {
   const [showOnce, setShowOnce] = useState(false);
   const [details, setDetails] = useState(false);
   const content = message.content;
@@ -102,6 +163,9 @@ function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onT
           <button onClick={() => setShowOnce(true)}>{t('showImages')}</button>
           <button onClick={() => onTrustSender(content.fromAddress)}>{t('alwaysShowImages')}</button>
         </div>
+      )}
+      {content.invite && !['spam', 'suspicious'].includes(message.trust) && (
+        <InviteCard message={message} t={t} language={language} onRespond={onRespondInvite} />
       )}
       <div className="message-body">
         {prepared ? <MessageFrame html={prepared.srcDoc} title={content.subject} /> : <div className="plain-body" dir="auto">{content.text}</div>}
@@ -328,6 +392,15 @@ export default function ThreadView({ t, language, thread, loading, project, acco
               onTranslate={(m) => translate(m)}
               onPrint={printMessage}
               onUnsubscribe={setUnsubscribing}
+              onRespondInvite={async (messageId, status) => {
+                try {
+                  const res = await window.emargy.respondInvite({ messageId, status });
+                  onState?.(res.state);
+                  onToast(t('inviteSent'));
+                } catch (error) {
+                  onToast(errorText(error), 'error');
+                }
+              }}
               onNotSpam={(m) => onAction('notSpam', [m.id])}
               onMoveToJunk={(() => {
                 const junk = folders.find((f) => f.accountId === message.accountId && f.role === 'junk');

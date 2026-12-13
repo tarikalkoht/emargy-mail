@@ -253,6 +253,18 @@ class Database {
     return id;
   }
 
+  updateProject(id, { name, color }) {
+    const row = this.db.prepare('SELECT data FROM projects WHERE id = ?').get(id);
+    if (!row) throw new Error('Project not found.');
+    const current = this.vault.decryptJson(row.data);
+    const next = {
+      ...current,
+      ...(name !== undefined ? { name } : {}),
+      ...(color !== undefined ? { color } : {}),
+    };
+    this.db.prepare('UPDATE projects SET data = ? WHERE id = ?').run(this.vault.encryptJson(next), id);
+  }
+
   /** Save the order the reader arranged; ids not listed keep their place after the listed ones. */
   reorderProjects(ids) {
     const known = new Set(this.db.prepare('SELECT id FROM projects').all().map((r) => r.id));
@@ -517,6 +529,17 @@ class Database {
         this.applySenderRule(header);
       }
     });
+  }
+
+  /** Set the inbox tab category for one message (used by mail rules). */
+  setMessageCategory(id, category) {
+    if (!CATEGORIES.includes(category)) return;
+    const header = this.headers.get(id);
+    if (!header) return;
+    this.db.prepare('UPDATE messages SET category = ?, category_locked = 1 WHERE id = ?').run(category, id);
+    header.autoCategory = category;
+    header.category = category;
+    header.categoryLocked = true;
   }
 
   // Accounts without IMAP (Resend) ---------------------------------------------

@@ -6,6 +6,7 @@ const nodemailer = require('nodemailer');
 const MailComposer = require('nodemailer/lib/mail-composer');
 const { simpleParser } = require('mailparser');
 const { isImportant, normalizeEnvelope, stripHtml } = require('./core.cjs');
+const { parseInvite } = require('./calendar.cjs');
 
 const MAX_INLINE_IMAGE = 2 * 1024 * 1024;
 
@@ -172,16 +173,28 @@ async function parseRawMessage(raw) {
   const html = typeof parsed.html === 'string' ? parsed.html : '';
   const inlineImages = {};
   const attachments = [];
+  let invite = null;
   (parsed.attachments || []).forEach((attachment, index) => {
     const isInlineImage = attachment.contentId && /^image\//i.test(attachment.contentType || '') && attachment.size <= MAX_INLINE_IMAGE;
     if (isInlineImage) {
       const cid = attachment.contentId.replace(/^<|>$/g, '');
       inlineImages[cid] = `data:${attachment.contentType};base64,${attachment.content.toString('base64')}`;
     }
+    if (!invite && (/^text\/calendar/i.test(attachment.contentType || '') || /\.ics$/i.test(attachment.filename || ''))) {
+      invite = parseInvite(attachment.content.toString('utf8'));
+    }
     if (!isInlineImage || attachment.contentDisposition === 'attachment') {
       attachments.push({ index, filename: attachment.filename || `attachment-${index + 1}`, contentType: attachment.contentType, size: attachment.size });
     }
   });
+  if (!invite) {
+    const rawStr = Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw || '');
+    const calStart = rawStr.indexOf('BEGIN:VCALENDAR');
+    const calEnd = calStart !== -1 ? rawStr.indexOf('END:VCALENDAR', calStart) : -1;
+    if (calStart !== -1 && calEnd !== -1) {
+      invite = parseInvite(rawStr.slice(calStart, calEnd + 'END:VCALENDAR'.length));
+    }
+  }
   const text = parsed.text || stripHtml(html);
   return {
     subject: parsed.subject || '(No subject)',
@@ -197,6 +210,7 @@ async function parseRawMessage(raw) {
     html,
     inlineImages,
     attachments,
+    invite,
     preview: text.replace(/\s+/g, ' ').trim().slice(0, 240),
     unsubscribe: listUnsubscribe(parsed.headerLines),
   };
