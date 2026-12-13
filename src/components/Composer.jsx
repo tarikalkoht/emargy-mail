@@ -224,7 +224,7 @@ export default function Composer({ t, language, accounts, signatures, templates 
       <div className="composer-fields">
         <label className="field-row">
           <span className="field-label">{t('from')}</span>
-          <select dir="auto" value={fields.accountId} onChange={(e) => changeAccount(e.target.value)}>
+          <select value={fields.accountId} onChange={(e) => changeAccount(e.target.value)}>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.displayName ? `${a.displayName} — ${a.email}` : a.email}</option>)}
           </select>
         </label>
