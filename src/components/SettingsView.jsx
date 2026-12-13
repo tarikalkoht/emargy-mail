@@ -414,13 +414,21 @@ function Signatures({ t, state, setState, onToast }) {
       onToast(errorText(error), 'error');
     }
   };
+  const assign = async (accountId, field, value) => {
+    try {
+      setState(await api.updateAccount(accountId, { [field]: value }));
+      onToast(t('saved'));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
   return (
     <div className="settings-section">
       <p className="section-hint">{t('signaturesHint')}</p>
       <div className="signature-list">
         {state.signatures.map((signature) => (
           <div key={signature.id} className={classNames('signature-item', editing?.id === signature.id && 'on')}>
-            <button onClick={() => setEditing({ ...signature })} dir="auto">{signature.name}</button>
+            <button onClick={() => setEditing({ ...signature })}><span dir="auto">{signature.name}</span></button>
             <button className="icon-button quiet" onClick={async () => setState(await api.deleteSignature(signature.id))} aria-label={t('delete')}><Trash2 size={15} /></button>
           </div>
         ))}
@@ -435,6 +443,43 @@ function Signatures({ t, state, setState, onToast }) {
             <button className="button primary" onClick={save}><Check size={15} />{t('saveSignature')}</button>
           </div>
         </div>
+      )}
+      {!!state.accounts.length && (
+        <section className="settings-card security-box signature-assign">
+          <h3>{t('signatureAssignTitle')}</h3>
+          <p className="section-hint">{t('signatureAssignHint')}</p>
+          {state.projects.map((project) => {
+            const accounts = state.accounts.filter((a) => a.projectId === project.id);
+            if (!accounts.length) return null;
+            return (
+              <div key={project.id} className="signature-assign-group" style={{ '--project': project.color }}>
+                <span className="project-tag">{project.name}</span>
+                {accounts.map((account) => (
+                  <div key={account.id} className="signature-assign-row">
+                    <span className="signature-assign-email">
+                      <strong dir="auto">{account.displayName || account.email}</strong>
+                      <small dir="ltr">{account.email}</small>
+                    </span>
+                    <label className="field">
+                      <span>{t('signatureNew')}</span>
+                      <select value={account.signatureNew || ''} onChange={(e) => assign(account.id, 'signatureNew', e.target.value)}>
+                        <option value="">{t('noSignature')}</option>
+                        {state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>{t('signatureReply')}</span>
+                      <select value={account.signatureReply || ''} onChange={(e) => assign(account.id, 'signatureReply', e.target.value)}>
+                        <option value="">{t('noSignature')}</option>
+                        {state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </section>
       )}
     </div>
   );
@@ -540,7 +585,7 @@ function Templates({ t, state, setState, onToast }) {
       <div className="signature-list">
         {templates.map((tpl) => (
           <div key={tpl.id} className={classNames('signature-item', editing?.id === tpl.id && 'on')}>
-            <button onClick={() => setEditing({ ...tpl })} dir="auto">{tpl.name}</button>
+            <button onClick={() => setEditing({ ...tpl })}><span dir="auto">{tpl.name}</span></button>
             <button className="icon-button quiet" onClick={async () => setState(await api.deleteTemplate(tpl.id))} aria-label={t('delete')}><Trash2 size={15} /></button>
           </div>
         ))}

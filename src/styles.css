@@ -770,3 +770,11 @@ button.page-row-main:hover { background: var(--surface-2); }
 .ai-setting-block { border-bottom: 1px solid var(--line); }
 .ai-setting-block .setting-row { border-bottom: 0; }
 .ai-provider-config { display: grid; gap: 10px; padding: 12px 14px; margin-bottom: 14px; border-radius: 10px; background: var(--surface-2); }
+
+/* Per-email signature assignment */
+.signature-assign-group { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.signature-assign-group > .project-tag { justify-self: start; }
+.signature-assign-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+.signature-assign-email { display: grid; min-width: 0; text-align: start; align-self: center; }
+.signature-assign-email strong, .signature-assign-email small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signature-assign-email small { color: var(--muted); font-size: 12px; }

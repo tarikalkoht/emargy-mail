@@ -405,6 +405,8 @@ export const translations = {
     searchContacts: 'Search contacts', contactName: 'Name', contactCompany: 'Company / role', contactPhone: 'Phone', contactNotes: 'Notes',
     noContacts: 'No contacts yet', noContactsHint: 'Add contacts per project, or save people directly from your recent mail.',
     aiNotConfigured: 'not set up', aiOllamaUrl: 'Ollama URL', aiModel: 'Model', aiApiKey: 'API key (encrypted locally)',
+    signatureAssignTitle: 'Signature per email address',
+    signatureAssignHint: 'Choose which signature each email account uses automatically for new messages and replies.',
   },
   ar: {
     updateBarReady: 'الإصدار {version} جاهز. نُزّل وتم التحقق من توقيعه.',
@@ -812,6 +814,8 @@ export const translations = {
     searchContacts: 'ابحث في جهات الاتصال', contactName: 'الاسم', contactCompany: 'الشركة / الصفة', contactPhone: 'الهاتف', contactNotes: 'ملاحظات',
     noContacts: 'لا توجد جهات اتصال بعد', noContactsHint: 'أضف جهات اتصال لكل مشروع أو احفظ عناوين من بريدك الأخير.',
     aiNotConfigured: 'غير مُعدّ', aiOllamaUrl: 'عنوان Ollama المحلي', aiModel: 'النموذج (Model)', aiApiKey: 'مفتاح API (مشفّر محلياً)',
+    signatureAssignTitle: 'تخصيص التوقيع لكل إيميل',
+    signatureAssignHint: 'اختر التوقيع التلقائي لكل عنوان بريد إلكتروني عند إنشاء رسالة جديدة أو الرد.',
   },
 };
 
