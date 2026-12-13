@@ -2,6 +2,8 @@
 
 This is the text for the Emargy Mail page in the Microsoft Store (Store ID 9P80CNCHC1QX). Keep it in step with what the app really does.
 
+To submit an update, build the package (`npm run dist:store`), then double-click `scripts/store-submit.cmd` (or `npm run store:submit`): it opens Partner Center and the package, and copies each text below to the clipboard in turn.
+
 ## English (en-us)
 
 **Product name:** Emargy Mail

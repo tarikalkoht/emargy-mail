@@ -23,6 +23,7 @@
     "demo:server": "node scripts/demo-mail-server.cjs",
     "dist:win": "npm run test && npm run test:rust && tauri build --bundles nsis && node scripts/build-store-appx.cjs",
     "dist:store": "npm run dist:win",
+    "store:submit": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/store-submit.ps1",
     "dist:linux": "npm run test && tauri build --bundles appimage,deb"
   },
   "build": {
