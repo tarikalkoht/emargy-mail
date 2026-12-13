@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Check, Code2, Copy, ImagePlus, LayoutTemplate, Moon, PenLine, Plus, Sun, Trash2, UserCheck,
+  Check, Code2, Copy, ImagePlus, LayoutTemplate, Moon, Pencil, PenLine, Plus, Sun, Trash2, UserCheck, X,
 } from 'lucide-react';
 import RichEditor from './RichEditor';
 import { sanitizeSignatureHtml } from '../emailHtml';
@@ -18,6 +18,19 @@ function initialModeFor(signature) {
   if (!signature.id && !signature.html) return 'builder';
   if (isRichLayoutSignature(signature.html)) return 'html';
   return 'visual';
+}
+
+function snippetFromHtml(html = '') {
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 90);
 }
 
 export default function SignatureEditor({ t, language, state, setState, onToast }) {
@@ -161,43 +174,66 @@ export default function SignatureEditor({ t, language, state, setState, onToast 
   };
 
   const previewHtml = useMemo(() => sanitizeSignatureHtml(html), [html]);
-
   const usageCount = (sigId) => state.accounts.filter((a) => a.signatureNew === sigId || a.signatureReply === sigId).length;
 
   return (
     <div className="settings-section">
-      <p className="section-hint">{t('signaturesHint')}</p>
-
-      <div className="signature-list">
-        {state.signatures.map((signature) => {
-          const used = usageCount(signature.id);
-          return (
-            <div key={signature.id} className={classNames('signature-item', editing?.id === signature.id && 'on')}>
-              <button type="button" onClick={() => openSignature(signature)}>
-                <span dir="auto">{signature.name}</span>
-                {used > 0 && <small className="sig-usage-pill">{t('accountsCount', { n: used })}</small>}
-              </button>
-              <button type="button" className="icon-button quiet" onClick={() => duplicate(signature)} title={t('duplicate')} aria-label={t('duplicate')}><Copy size={15} /></button>
-              <button
-                type="button"
-                className="icon-button quiet"
-                onClick={async () => {
-                  setState(await api.deleteSignature(signature.id));
-                  if (editing?.id === signature.id) setEditing(null);
-                }}
-                title={t('delete')}
-                aria-label={t('delete')}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          );
-        })}
-        <button type="button" className="button ghost" onClick={startNew}><Plus size={15} />{t('newSignature')}</button>
+      <div className="settings-section-head">
+        <div>
+          <h2>{t('tab_signatures')}</h2>
+          <p className="section-hint">{t('signaturesHint')}</p>
+        </div>
+        <button type="button" className="button primary small" onClick={startNew}><Plus size={15} />{t('newSignature')}</button>
       </div>
 
+      {state.signatures.length ? (
+        <div className="sig-cards">
+          {state.signatures.map((signature) => {
+            const used = usageCount(signature.id);
+            const snippet = snippetFromHtml(signature.html);
+            const active = editing?.id === signature.id;
+            const kindLabel = signature.builder ? t('sigModeBuilder') : (isRichLayoutSignature(signature.html) ? 'HTML' : t('sigModeVisual'));
+            return (
+              <div key={signature.id} className={classNames('sig-card', active && 'on')}>
+                <button type="button" className="sig-card-main" onClick={() => openSignature(signature)}>
+                  <div className="sig-card-title">
+                    <strong dir="auto">{signature.name}</strong>
+                    <span className="sig-kind-pill">{kindLabel}</span>
+                    {used > 0 && <span className="sig-usage-pill">{t('accountsCount', { n: used })}</span>}
+                  </div>
+                  {snippet && <small dir="auto" className="sig-card-snippet">{snippet}</small>}
+                </button>
+                <div className="sig-card-actions">
+                  <button type="button" className="icon-button quiet" onClick={() => openSignature(signature)} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
+                  <button type="button" className="icon-button quiet" onClick={() => duplicate(signature)} title={t('duplicate')} aria-label={t('duplicate')}><Copy size={15} /></button>
+                  <button
+                    type="button"
+                    className="icon-button quiet danger"
+                    onClick={async () => {
+                      setState(await api.deleteSignature(signature.id));
+                      if (editing?.id === signature.id) setEditing(null);
+                    }}
+                    title={t('delete')}
+                    aria-label={t('delete')}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        !editing && <p className="muted empty-note">{t('sigEmptyState')}</p>
+      )}
+
       {editing && (
-        <div className="signature-editor signature-studio">
+        <div className="settings-card signature-studio">
+          <div className="sig-studio-head">
+            <h3>{editing.id ? t('editSignature') : t('newSignature')}</h3>
+            <button type="button" className="icon-button quiet" onClick={() => setEditing(null)} title={t('cancel')} aria-label={t('cancel')}><X size={16} /></button>
+          </div>
+
           <div className="sig-top-bar">
             <label className="field sig-name-field">
               <span>{t('signatureName')}</span>
@@ -386,37 +422,55 @@ export default function SignatureEditor({ t, language, state, setState, onToast 
       )}
 
       {!!state.accounts.length && (
-        <section className="settings-card security-box signature-assign">
-          <h3>{t('signatureAssignTitle')}</h3>
-          <p className="section-hint">{t('signatureAssignHint')}</p>
+        <section className="settings-card signature-assign">
+          <div className="signature-assign-head">
+            <div>
+              <h3>{t('signatureAssignTitle')}</h3>
+              <p className="section-hint">{t('signatureAssignHint')}</p>
+            </div>
+          </div>
+
+          <div className="sig-assign-cols" aria-hidden="true">
+            <span>{t('account')}</span>
+            <span>{t('signatureNew')}</span>
+            <span>{t('signatureReply')}</span>
+          </div>
+
           {state.projects.map((project) => {
             const accounts = state.accounts.filter((a) => a.projectId === project.id);
             if (!accounts.length) return null;
             return (
               <div key={project.id} className="signature-assign-group" style={{ '--project': project.color }}>
-                <span className="project-tag">{project.name}</span>
-                {accounts.map((account) => (
-                  <div key={account.id} className="signature-assign-row">
-                    <span className="signature-assign-email">
-                      <strong dir="auto">{account.displayName || account.email}</strong>
-                      <small dir="ltr">{account.email}</small>
-                    </span>
-                    <label className="field">
-                      <span>{t('signatureNew')}</span>
-                      <select value={account.signatureNew || ''} onChange={(e) => assign(account.id, 'signatureNew', e.target.value)}>
+                <div className="signature-assign-project">
+                  <span className="project-tag">{project.name}</span>
+                  <small className="muted">{t('accountsCount', { n: accounts.length })}</small>
+                </div>
+                <div className="signature-assign-list">
+                  {accounts.map((account) => (
+                    <div key={account.id} className="signature-assign-row">
+                      <span className="signature-assign-email">
+                        <strong dir="auto">{account.displayName || account.email}</strong>
+                        <small dir="ltr">{account.email}</small>
+                      </span>
+                      <select
+                        aria-label={`${account.email} — ${t('signatureNew')}`}
+                        value={account.signatureNew || ''}
+                        onChange={(e) => assign(account.id, 'signatureNew', e.target.value)}
+                      >
                         <option value="">{t('noSignature')}</option>
                         {state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
-                    </label>
-                    <label className="field">
-                      <span>{t('signatureReply')}</span>
-                      <select value={account.signatureReply || ''} onChange={(e) => assign(account.id, 'signatureReply', e.target.value)}>
+                      <select
+                        aria-label={`${account.email} — ${t('signatureReply')}`}
+                        value={account.signatureReply || ''}
+                        onChange={(e) => assign(account.id, 'signatureReply', e.target.value)}
+                      >
                         <option value="">{t('noSignature')}</option>
                         {state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
-                    </label>
-                  </div>
-                ))}
+                    </div>
+                  ))}
+                </div>
               </div>
             );
           })}

@@ -276,12 +276,15 @@ export default function App() {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       root.dataset.theme = state.settings?.theme === 'system' ? (media.matches ? 'dark' : 'light') : state.settings?.theme || 'light';
+      if (ready) {
+        try { localStorage.setItem('emargy.theme', root.dataset.theme); } catch { /* ignore */ }
+      }
       api.setWindowTheme({ dark: root.dataset.theme === 'dark' }).catch(() => {});
     };
     apply();
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [language, state.settings]);
+  }, [language, state.settings, ready]);
 
   // Folders other than Inbox/Sent are synced the first time they are opened.
   useEffect(() => {

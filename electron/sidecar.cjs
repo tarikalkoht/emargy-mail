@@ -188,7 +188,7 @@ function init(opts) {
   mcp = new LocalMcpServer({ db, api });
 
   setTimeout(() => importance.poke(), 15_000).unref?.();
-  sync.start();
+  setTimeout(() => { if (!shuttingDown) sync.start(); }, 800).unref?.();
   outbox.start();
   reminders.start();
   mcp.syncWithSettings().catch(() => {});
@@ -199,6 +199,12 @@ function init(opts) {
   setInterval(upkeep, 24 * 60 * 60_000).unref?.();
 
   writeMsg({ type: 'ready' });
+  // Hydrate older messages in non-blocking background chunks right after UI is ready.
+  db.hydrateOlderHeaders({
+    onDone: (added) => {
+      if (added > 0) emitEvent('mail:changed', { newInbox: [] });
+    },
+  });
 }
 
 const HELP_PAGES = {

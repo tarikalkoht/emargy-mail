@@ -176,4 +176,53 @@ describe('0.14 features: encrypted FTS5 search, contacts, inline preview, and Ge
       ctx.cleanup();
     }
   });
+
+  it('loads newest 500 headers synchronously on boot and hydrates older history in background', async () => {
+    const ctx = tempEnv();
+    try {
+      const pId = ctx.db.createProject({ name: 'FastBoot', color: '#0f766e' });
+      const aId = ctx.db.createAccount({ projectId: pId, email: 'fast@emargy.com', provider: 'custom' });
+      const inbox = ctx.db.upsertFolder(aId, 'INBOX', 'inbox', 'INBOX');
+      const now = Date.now();
+      const batch = [];
+      for (let i = 1; i <= 620; i += 1) {
+        batch.push({
+          uid: i,
+          projectId: pId,
+          subject: `Message ${i}`,
+          from: 'sender@example.com',
+          fromAddress: 'sender@example.com',
+          to: 'fast@emargy.com',
+          dateValue: now - (621 - i) * 1000,
+          read: false,
+          flagged: false,
+          size: 512,
+        });
+      }
+      ctx.db.insertMessages(inbox, batch);
+      const oldestId = `${aId}:${inbox.id}:${1}`;
+      ctx.db.close();
+
+      // Reopen fresh Database to verify fast initial window + on-demand lookup + background hydration.
+      const vault = new Vault({ keyFile: path.join(ctx.dir, 'vault.key'), protect: (b) => b, unprotect: (b) => b });
+      const db2 = new Database({ file: ctx.dbFile, vault });
+      try {
+        expect(db2.headers.size).toBe(500);
+        expect(db2.needsHydration).toBe(true);
+        // On-demand getMessage works even before background hydration finishes.
+        expect(db2.getMessage(oldestId).subject).toBe('Message 1');
+        const added = await new Promise((resolve) => {
+          db2.hydrateOlderHeaders({ chunkSize: 100, onDone: resolve });
+        });
+        expect(added).toBe(119);
+        expect(db2.needsHydration).toBe(false);
+        expect(db2.headers.size).toBe(620);
+        expect(db2.sorted[0].subject).toBe('Message 620');
+      } finally {
+        db2.close();
+      }
+    } finally {
+      try { fs.rmSync(ctx.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* windows WAL handle */ }
+    }
+  });
 });

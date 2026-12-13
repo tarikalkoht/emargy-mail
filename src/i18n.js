@@ -303,7 +303,7 @@ export const translations = {
     changePasswordHint: 'Leave empty to keep the current password',
     deleteAccount: 'Remove account',
     deleteAccountConfirm: 'Remove this account and its copy of mail from this computer? Mail on the server is not touched.',
-    signaturesHint: 'Create a signature, then choose it for each account under Accounts.',
+    signaturesHint: 'Design signatures with the card builder, visual editor, or HTML, then assign them to each account below.',
     newSignature: 'New signature',
     signatureName: 'Name',
     signatureDefaultName: 'My signature',
@@ -423,6 +423,7 @@ export const translations = {
     sigVisualTableNote: 'Tip: Card layouts use HTML tables. Use Card builder or HTML code to preserve table layouts; Visual editor is best for free-form text.',
     sigHtmlHint: 'Paste or edit email-safe HTML directly. Inline images are embedded automatically on send.',
     sigLivePreview: 'Live preview', sigPreviewEmpty: 'Fill in any field above to preview your signature.',
+    editSignature: 'Edit signature', sigEmptyState: 'No signatures yet. Click "New signature" to design your first one.', account: 'Account',
   },
   ar: {
     updateBarReady: 'الإصدار {version} جاهز. نُزّل وتم التحقق من توقيعه.',
@@ -763,7 +764,7 @@ export const translations = {
     changePasswordHint: 'اتركها فارغة للإبقاء على الحالية',
     deleteAccount: 'إزالة الحساب',
     deleteAccountConfirm: 'إزالة هذا الحساب ونسخة بريده من هذا الجهاز؟ لن يُمس البريد على الخادم.',
-    signaturesHint: 'أنشئ توقيعاً، ثم اختره لكل حساب من تبويب الحسابات.',
+    signaturesHint: 'صمّم تواقيع احترافية بالبطاقة أو المحرر المرئي أو HTML، ثم خصّص كل توقيع لحساباتك مباشرة من الأسفل.',
     newSignature: 'توقيع جديد',
     signatureName: 'الاسم',
     signatureDefaultName: 'توقيعي',
@@ -848,6 +849,7 @@ export const translations = {
     sigVisualTableNote: 'ملاحظة: تصميمات البطاقات تعتمد على جداول HTML. استخدم «مصمم البطاقة» أو «كود HTML» للحفاظ على التخطيط الاحترافي؛ المحرر المرئي مناسب للنصوص الحرة.',
     sigHtmlHint: 'الصق أو عدّل كود HTML مباشرة. الصور المضافة تُدمج تلقائياً داخل الرسالة عند الإرسال.',
     sigLivePreview: 'معاينة مباشرة', sigPreviewEmpty: 'املأ أي حقل بالأعلى لتظهر معاينة التوقيع مباشرة.',
+    editSignature: 'تعديل التوقيع', sigEmptyState: 'لا توجد تواقيع بعد. اضغط «توقيع جديد» لتصميم أول توقيع احترافي.', account: 'الحساب',
   },
 };
 

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, HardDrive, ImagePlus, LoaderCircle, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import {
+  ArrowDown, ArrowUp, Bell, Check, ChevronDown, Copy, Download, FileText, Filter, FolderKanban,
+  HardDrive, ImagePlus, LoaderCircle, Mail, Palette, Pencil, PenTool, Play, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Upload, X,
+} from 'lucide-react';
 import { SceneArt } from './EmptyScene';
 import RichEditor from './RichEditor';
 import SignatureEditor from './SignatureEditor';
@@ -9,7 +12,17 @@ import { classNames, formatSize, squarePicture } from '../lib/format';
 
 const api = window.emargy;
 const errorText = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-const TABS = ['general', 'notifications', 'appearance', 'accounts', 'signatures', 'templates', 'rules', 'projects', 'security'];
+const TABS = [
+  ['general', SlidersHorizontal],
+  ['notifications', Bell],
+  ['appearance', Palette],
+  ['accounts', Mail],
+  ['signatures', PenTool],
+  ['templates', FileText],
+  ['rules', Filter],
+  ['projects', FolderKanban],
+  ['security', ShieldCheck],
+];
 
 function Toggle({ checked, onChange, label, hint }) {
   return (
@@ -437,7 +450,13 @@ function Projects({ t, state, setState, onToast }) {
   };
   return (
     <div className="settings-section">
-      <p className="section-hint">{t('projectsOrderHint')}</p>
+      <div className="settings-section-head">
+        <div>
+          <h2>{t('tab_projects')}</h2>
+          <p className="section-hint">{t('projectsOrderHint')}</p>
+        </div>
+      </div>
+      <div className="settings-card projects-card">
       {state.projects.map((p, index) => {
         const count = state.accounts.filter((a) => a.projectId === p.id).length;
         const isEditing = editing?.id === p.id;
@@ -478,6 +497,7 @@ function Projects({ t, state, setState, onToast }) {
         <ColorPicker t={t} value={project.color} onChange={(color) => setProject({ ...project, color })} />
         <button className="button primary" disabled={!project.name.trim()}><Plus size={15} />{t('addProject')}</button>
       </form>
+      </div>
     </div>
   );
 }
@@ -498,22 +518,40 @@ function Templates({ t, state, setState, onToast }) {
   };
   return (
     <div className="settings-section">
-      <p className="section-hint">{t('templatesHint')}</p>
-      <div className="signature-list">
-        {templates.map((tpl) => (
-          <div key={tpl.id} className={classNames('signature-item', editing?.id === tpl.id && 'on')}>
-            <button onClick={() => setEditing({ ...tpl })}><span dir="auto">{tpl.name}</span></button>
-            <button className="icon-button quiet" onClick={async () => setState(await api.deleteTemplate(tpl.id))} aria-label={t('delete')}><Trash2 size={15} /></button>
-          </div>
-        ))}
-        {!templates.length && <p className="muted empty-note">{t('noTemplates')}</p>}
-        <button className="button ghost" onClick={() => setEditing({ name: '', subject: '', html: '' })}><Plus size={15} />{t('newTemplate')}</button>
+      <div className="settings-section-head">
+        <div>
+          <h2>{t('tab_templates')}</h2>
+          <p className="section-hint">{t('templatesHint')}</p>
+        </div>
+        <button type="button" className="button primary small" onClick={() => setEditing({ name: '', subject: '', html: '' })}><Plus size={15} />{t('newTemplate')}</button>
       </div>
+      {templates.length ? (
+        <div className="sig-cards">
+          {templates.map((tpl) => (
+            <div key={tpl.id} className={classNames('sig-card', editing?.id === tpl.id && 'on')}>
+              <button type="button" className="sig-card-main" onClick={() => setEditing({ ...tpl })}>
+                <div className="sig-card-title"><strong dir="auto">{tpl.name}</strong></div>
+                {tpl.subject && <small dir="auto" className="sig-card-snippet">{tpl.subject}</small>}
+              </button>
+              <div className="sig-card-actions">
+                <button type="button" className="icon-button quiet" onClick={() => setEditing({ ...tpl })} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
+                <button type="button" className="icon-button quiet danger" onClick={async () => setState(await api.deleteTemplate(tpl.id))} title={t('delete')} aria-label={t('delete')}><Trash2 size={15} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        !editing && <p className="muted empty-note">{t('noTemplates')}</p>
+      )}
       {editing && (
-        <div className="signature-editor">
+        <div className="settings-card signature-studio">
+          <div className="sig-studio-head">
+            <h3>{editing.id ? t('edit') : t('newTemplate')}</h3>
+            <button type="button" className="icon-button quiet" onClick={() => setEditing(null)} title={t('cancel')} aria-label={t('cancel')}><X size={16} /></button>
+          </div>
           <label className="field"><span>{t('templateName')}</span><input dir="auto" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
           <label className="field"><span>{t('templateSubject')}</span><input dir="auto" value={editing.subject || ''} onChange={(e) => setEditing({ ...editing, subject: e.target.value })} /></label>
-          <RichEditor key={editing.id || 'new'} t={t} compact content={editing.html || '<p></p>'} onChange={setHtml} placeholder={t('templatePlaceholder')} onError={(m) => onToast(m, 'error')} />
+          <RichEditor key={editing.id || 'new'} t={t} content={editing.html || '<p></p>'} onChange={setHtml} placeholder={t('templatePlaceholder')} onError={(m) => onToast(m, 'error')} className="sig-rich-editor" />
           <div className="setup-actions">
             <button className="button ghost" onClick={() => setEditing(null)}>{t('cancel')}</button>
             <button className="button primary" disabled={!editing.name.trim()} onClick={save}><Check size={15} />{t('saveTemplate')}</button>
@@ -566,28 +604,37 @@ function Rules({ t, state, setState, onToast }) {
   };
   return (
     <div className="settings-section">
-      <p className="section-hint">{t('rulesHint')}</p>
-      <div className="rules-toolbar">
-        <button className="button ghost" onClick={() => setEditing(emptyRule())}><Plus size={15} />{t('newRule')}</button>
-        {!!rules.length && (
-          <button className="button ghost" disabled={running} onClick={runNow}>
-            {running ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}{t('ruleRunNow')}
-          </button>
-        )}
+      <div className="settings-section-head">
+        <div>
+          <h2>{t('tab_rules')}</h2>
+          <p className="section-hint">{t('rulesHint')}</p>
+        </div>
+        <div className="rules-toolbar">
+          {!!rules.length && (
+            <button className="button ghost small" disabled={running} onClick={runNow}>
+              {running ? <LoaderCircle className="spin" size={14} /> : <Play size={14} />}{t('ruleRunNow')}
+            </button>
+          )}
+          <button className="button primary small" onClick={() => setEditing(emptyRule())}><Plus size={15} />{t('newRule')}</button>
+        </div>
       </div>
       {!rules.length && !editing && <p className="muted empty-note">{t('noRules')}</p>}
-      {rules.map((rule) => (
-        <div key={rule.id} className="project-line">
-          <input type="checkbox" role="switch" checked={rule.enabled !== false} onChange={() => toggleRule(rule)} aria-label={rule.name} />
-          <span className="project-name">
-            <strong dir="auto">{rule.name}</strong>
-          </span>
-          <button className="icon-button quiet" onClick={() => setEditing(structuredClone(rule))} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
-          <button className="icon-button quiet" onClick={async () => setState(await api.deleteRule(rule.id))} title={t('delete')} aria-label={t('delete')}><Trash2 size={15} /></button>
+      {!!rules.length && (
+        <div className="settings-card projects-card">
+          {rules.map((rule) => (
+            <div key={rule.id} className="project-line">
+              <input type="checkbox" role="switch" checked={rule.enabled !== false} onChange={() => toggleRule(rule)} aria-label={rule.name} />
+              <span className="project-name">
+                <strong dir="auto">{rule.name}</strong>
+              </span>
+              <button className="icon-button quiet" onClick={() => setEditing(structuredClone(rule))} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
+              <button className="icon-button quiet danger" onClick={async () => setState(await api.deleteRule(rule.id))} title={t('delete')} aria-label={t('delete')}><Trash2 size={15} /></button>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
       {editing && (
-        <div className="signature-editor rule-editor">
+        <div className="settings-card signature-studio rule-editor">
           <div className="card-grid">
             <label className="field"><span>{t('ruleName')}</span><input dir="auto" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
             <label className="field">
@@ -814,7 +861,11 @@ export default function SettingsView({ t, state, setState, language, onToast, on
       <header className="page-head"><h1>{t('settings')}</h1></header>
       <div className="settings-layout">
         <div className="settings-tabs" role="tablist">
-          {TABS.map((key) => <button key={key} role="tab" aria-selected={tab === key} className={classNames(tab === key && 'on')} onClick={() => setTab(key)}>{t(`tab_${key}`)}</button>)}
+          {TABS.map(([key, Icon]) => (
+            <button key={key} role="tab" aria-selected={tab === key} className={classNames(tab === key && 'on')} onClick={() => setTab(key)}>
+              <Icon size={15} /><span>{t(`tab_${key}`)}</span>
+            </button>
+          ))}
         </div>
         <div className="settings-panel">
           {tab === 'general' && <General t={t} state={state} setState={setState} language={language} onToast={onToast} />}

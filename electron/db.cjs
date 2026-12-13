@@ -8,6 +8,9 @@ const { CATEGORIES, categorize } = require('./categorize.cjs');
 const SCHEMA_VERSION = 2;
 const AUDIT_LIMIT = 1000;
 const DEFAULT_BODY_DAYS = 90;
+const INITIAL_HEADER_LIMIT = 500;
+const HEADER_COLUMNS = `m.id, m.account_id, m.project_id, m.folder_id, m.uid, m.date, m.seen, m.flagged,
+      m.important, m.has_attachments, m.size, m.header, m.thread_key, m.trust, m.ai_important, m.ai_note, m.ai_checked, m.category, m.category_locked, m.remote_id, m.delivery, f.role`;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -194,10 +197,13 @@ class Database {
     this.vault = vault;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA cache_size = -32000; PRAGMA temp_store = MEMORY;');
     this.db.exec(SCHEMA);
     this.upgradeSchema();
     this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    this._closed = false;
+    this._hydrationTimer = null;
+    this.needsHydration = false;
     this.loadHeaderCache();
     this.loadReminderCache();
   }
@@ -260,6 +266,8 @@ class Database {
   }
 
   close() {
+    this._closed = true;
+    if (this._hydrationTimer) { clearTimeout(this._hydrationTimer); this._hydrationTimer = null; }
     this.db.close();
   }
 
@@ -491,25 +499,102 @@ class Database {
     this.loadSenderRules();
     this.headers = new Map();
     const sorted = [];
-    const rows = this.db.prepare(`SELECT m.id, m.account_id, m.project_id, m.folder_id, m.uid, m.date, m.seen, m.flagged,
-      m.important, m.has_attachments, m.size, m.header, m.thread_key, m.trust, m.ai_important, m.ai_note, m.ai_checked, m.category, m.category_locked, m.remote_id, m.delivery, m.raw IS NOT NULL AS cached, f.role
-      FROM messages m JOIN folders f ON f.id = m.folder_id ORDER BY m.date DESC`).all();
+    // Load only the newest window synchronously so large mailboxes (50k+ rows / 1+ GB)
+    // open in <150ms instead of blocking startup for 15-20s scanning the full table.
+    const rows = this.db.prepare(`SELECT ${HEADER_COLUMNS}
+      FROM messages m JOIN folders f ON f.id = m.folder_id ORDER BY m.date DESC LIMIT ?`).all(INITIAL_HEADER_LIMIT);
     for (const row of rows) sorted.push(this.cacheHeader(row));
     this.sorted = sorted;
-    // One-time FTS5 backfill for databases created before 0.14.0
-    if (sorted.length) {
-      const hasFts = this.db.prepare('SELECT 1 FROM messages_fts LIMIT 1').get();
-      if (!hasFts) {
-        const ins = this.db.prepare('INSERT INTO messages_fts (message_id, tokens) VALUES (?, ?)');
-        const tokenCache = new Map();
-        this.transaction(() => {
-          for (const entry of sorted) {
-            const tokens = ftsTokensForHeader(this.vault, entry, tokenCache);
-            if (tokens) ins.run(entry.id, tokens);
-          }
-        });
-      }
+    this.needsHydration = rows.length >= INITIAL_HEADER_LIMIT;
+    if (!this.needsHydration && sorted.length) {
+      this.backfillFtsSync();
     }
+  }
+
+  backfillFtsSync() {
+    if (!this.sorted.length) return;
+    const hasFts = this.db.prepare('SELECT 1 FROM messages_fts LIMIT 1').get();
+    if (hasFts) return;
+    const ins = this.db.prepare('INSERT INTO messages_fts (message_id, tokens) VALUES (?, ?)');
+    const tokenCache = new Map();
+    this.transaction(() => {
+      for (const entry of this.sorted) {
+        const tokens = ftsTokensForHeader(this.vault, entry, tokenCache);
+        if (tokens) ins.run(entry.id, tokens);
+      }
+    });
+  }
+
+  /**
+   * Non-blocking background hydration for mailboxes larger than INITIAL_HEADER_LIMIT.
+   * Scans sequentially by SQLite rowid (zero random seeks, zero blob reads) in chunks
+   * so the sidecar stays responsive while loading full history.
+   */
+  hydrateOlderHeaders({ onDone, chunkSize = 2500 } = {}) {
+    if (this._closed) return;
+    if (!this.needsHydration) {
+      this.backfillFtsSync();
+      onDone?.(0);
+      return;
+    }
+    const stmt = this.db.prepare(`SELECT m.rowid AS _rowid, ${HEADER_COLUMNS}
+      FROM messages m JOIN folders f ON f.id = m.folder_id WHERE m.rowid > ? ORDER BY m.rowid ASC LIMIT ?`);
+    let lastRowId = 0;
+    let added = 0;
+
+    const step = () => {
+      if (this._closed) return;
+      this._hydrationTimer = null;
+      const rows = stmt.all(lastRowId, chunkSize);
+      for (const row of rows) {
+        lastRowId = row._rowid;
+        if (this.headers.has(row.id)) continue;
+        this.cacheHeader(row);
+        added += 1;
+      }
+      if (rows.length >= chunkSize) {
+        this._hydrationTimer = setTimeout(step, 15);
+        this._hydrationTimer.unref?.();
+        return;
+      }
+      this.needsHydration = false;
+      this.sortHeaders();
+      this.backfillFtsBackground(() => onDone?.(added));
+    };
+
+    this._hydrationTimer = setTimeout(step, 80);
+    this._hydrationTimer.unref?.();
+  }
+
+  backfillFtsBackground(onDone) {
+    if (this._closed || !this.sorted.length) { onDone?.(); return; }
+    const hasFts = this.db.prepare('SELECT 1 FROM messages_fts LIMIT 1').get();
+    if (hasFts) { onDone?.(); return; }
+    const ins = this.db.prepare('INSERT INTO messages_fts (message_id, tokens) VALUES (?, ?)');
+    const tokenCache = new Map();
+    const list = this.sorted;
+    let index = 0;
+    const batch = 1000;
+    const step = () => {
+      if (this._closed) return;
+      this._hydrationTimer = null;
+      const end = Math.min(index + batch, list.length);
+      this.transaction(() => {
+        for (; index < end; index += 1) {
+          const entry = list[index];
+          const tokens = ftsTokensForHeader(this.vault, entry, tokenCache);
+          if (tokens) ins.run(entry.id, tokens);
+        }
+      });
+      if (index < list.length) {
+        this._hydrationTimer = setTimeout(step, 20);
+        this._hydrationTimer.unref?.();
+      } else {
+        onDone?.();
+      }
+    };
+    this._hydrationTimer = setTimeout(step, 50);
+    this._hydrationTimer.unref?.();
   }
 
   cacheHeader(row) {
@@ -748,7 +833,11 @@ class Database {
   }
 
   getMessage(id) {
-    const header = this.headers.get(id);
+    let header = this.headers.get(id);
+    if (!header && this.needsHydration) {
+      const row = this.db.prepare(`SELECT ${HEADER_COLUMNS} FROM messages m JOIN folders f ON f.id = m.folder_id WHERE m.id = ?`).get(id);
+      if (row) header = this.cacheHeader(row);
+    }
     if (!header) throw new Error('Message not found.');
     return header;
   }
@@ -839,7 +928,10 @@ class Database {
   messagesToPrefetch(accountId, limit) {
     // Never download again what the retention policy just freed: only recent mail is kept offline.
     const since = this.bodyCutoff();
-    return this.sorted.filter((m) => m.accountId === accountId && !m.cached && m.size < 5 * 1024 * 1024 && m.dateValue >= since).slice(0, limit);
+    const rows = this.db.prepare(
+      'SELECT id FROM messages WHERE account_id = ? AND date >= ? AND raw IS NULL AND size < 5242880 ORDER BY date DESC LIMIT ?',
+    ).all(accountId, since, limit);
+    return rows.map((r) => this.headers.get(r.id)).filter(Boolean);
   }
 
   // Reminders and snooze -----------------------------------------------------------
