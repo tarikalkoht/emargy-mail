@@ -87,6 +87,10 @@ async function buildRawMessage(account, payload) {
     text = convert(extracted.html, { wordwrap: 78, selectors: [{ selector: 'img', format: 'skip' }] });
     files.push(...extracted.inline);
   }
+  const headers = {};
+  if (payload.listUnsubscribe) {
+    headers['List-Unsubscribe'] = `<mailto:${payload.listUnsubscribe}?subject=Unsubscribe>`;
+  }
   const mail = new MailComposer({
     from: senderHeader(account),
     to: payload.to,
@@ -95,6 +99,7 @@ async function buildRawMessage(account, payload) {
     subject: payload.subject || '',
     text,
     html,
+    headers: Object.keys(headers).length ? headers : undefined,
     inReplyTo: payload.inReplyTo || undefined,
     references: payload.references || undefined,
     attachments: files,

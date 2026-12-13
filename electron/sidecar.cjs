@@ -321,6 +321,10 @@ async function dispatch(channel, args = []) {
     case 'contacts:list': return api.listContacts(args[0]);
     case 'contacts:save': return api.saveContact(args[0]);
     case 'contacts:delete': return api.deleteContact(args[0]);
+    case 'contacts:parseText': return api.parseContactsText(args[0]);
+    case 'contacts:importText': return api.importContactsText(args[0]);
+    case 'contacts:exportText': return api.exportContactsText(args[0]);
+    case 'bulk:send': return api.sendBulk(args[0]);
     case 'attachments:forward': return api.forwardAttachments(args[0]);
     case 'attachment:preview': return api.previewAttachment(args[0]?.messageId, args[0]?.index);
     case 'attachment:fetch': {

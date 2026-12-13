@@ -107,7 +107,7 @@ export default function Sidebar({ t, state, view, scope, expanded, onToggle, onO
                 }}
               >
                 <button className="tab-toggle" onClick={() => onToggle(project.id)} aria-expanded={projectOpen} aria-label={project.name}><ChevronDown size={14} /></button>
-                <button className="tab-name" onClick={() => open({ kind: 'project', projectId: project.id })} dir="auto">{project.name}</button>
+                <button className="tab-name" onClick={() => open({ kind: 'project', projectId: project.id })}><span dir="auto">{project.name}</span></button>
                 {counts.projects[project.id] ? <span className="nav-count">{counts.projects[project.id]}</span> : null}
               </div>
               {projectOpen && (
@@ -141,7 +141,7 @@ export default function Sidebar({ t, state, view, scope, expanded, onToggle, onO
                           <button className="tab-toggle" onClick={() => onToggle(account.id)} aria-expanded={accountOpen} aria-label={account.email}><ChevronDown size={13} /></button>
                           <button className="account-name" onClick={() => open({ kind: 'account', accountId: account.id })} title={account.sync?.error || account.email}>
                             <span className="avatar-status"><AccountAvatar account={account} size={20} /><span className={classNames('status-dot', `s-${status}`)} /></span>
-                            <span dir="auto">{account.displayName || account.email}</span>
+                            <span className="account-label"><span dir="auto">{account.displayName || account.email}</span></span>
                           </button>
                           {counts.accounts[account.id] ? <span className="nav-count">{counts.accounts[account.id]}</span> : null}
                         </div>
@@ -170,6 +170,7 @@ export default function Sidebar({ t, state, view, scope, expanded, onToggle, onO
 
       <div className="nav-footer">
         <NavItem icon={Users} label={t('contacts')} active={view === 'contacts'} onClick={() => onView('contacts')} />
+        <NavItem icon={Send} label={t('bulkTitle')} active={view === 'bulk'} onClick={() => onView('bulk')} />
         <NavItem icon={Settings} label={t('settings')} active={view.startsWith('settings')} onClick={() => onView('settings')} />
         <NavItem icon={Activity} label={t('activity')} active={view === 'activity'} onClick={() => onView('activity')} />
       </div>

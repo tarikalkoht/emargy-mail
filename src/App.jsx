@@ -17,6 +17,7 @@ import ThreadView, { buildReply } from './components/ThreadView';
 import Composer from './components/Composer';
 import AccountSetup from './components/AccountSetup';
 import SettingsView from './components/SettingsView';
+import BulkComposer from './components/BulkComposer';
 import { ActivityPage, ContactsPage, DraftsPage, OutboxPage, RemindersPage } from './components/Pages';
 import WhenPicker from './components/WhenPicker';
 import { classNames, formatWhen } from './lib/format';
@@ -89,6 +90,7 @@ export default function App() {
   const [thread, setThread] = useState(null);
   const [threadLoading, setThreadLoading] = useState(false);
   const [composer, setComposer] = useState(null);
+  const [bulkRecipients, setBulkRecipients] = useState([]);
   const [update, setUpdate] = useState(null);
   const [addingTo, setAddingTo] = useState(null);
   const [sceneImage, setSceneImage] = useState(null);
@@ -743,6 +745,24 @@ export default function App() {
                   accountId: account?.id,
                   to: contact.name ? `${contact.name} <${contact.email}>` : contact.email,
                 });
+              }}
+              onBulkCompose={(picked) => {
+                setBulkRecipients(picked || []);
+                setView('bulk');
+              }}
+            />
+          )}
+          {view === 'bulk' && (
+            <BulkComposer
+              key={bulkRecipients.map((r) => r.email).join(',')}
+              t={t}
+              state={state}
+              initialRecipients={bulkRecipients}
+              onToast={showToast}
+              onQueued={(next) => {
+                if (next) setState(next);
+                setBulkRecipients([]);
+                setView('outbox');
               }}
             />
           )}

@@ -7,6 +7,7 @@ const { buildInviteReply } = require('./calendar.cjs');
 const { sanitizeRule, matchingRules } = require('./rules.cjs');
 const { encryptBackup, decryptBackup, buildBackupPayload, restoreBackupPayload } = require('./backup.cjs');
 const { parseAddressList } = require('./db.cjs');
+const { parseContactsFile, exportCsvContacts, exportVcardContacts, renderMergeTemplate } = require('./contactsTransfer.cjs');
 
 const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;
 const PROVIDERS = new Set(['custom', 'gmail', 'zoho', 'outlook']);
@@ -775,6 +776,137 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       db.deleteContact(target);
       db.audit('contact.deleted', { contactId: target });
       return { ok: true };
+    },
+
+    parseContactsText({ content = '', filename = '' } = {}) {
+      const parsed = parseContactsFile(String(content || '').slice(0, 5_000_000), text(filename, 200));
+      const seen = new Set();
+      return parsed.filter((c) => {
+        const key = c.email.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 2000);
+    },
+
+    importContactsText({ content = '', filename = '', projectId = 'all' } = {}) {
+      const targetProject = projectId && projectId !== 'all' && db.listProjects().some((p) => p.id === projectId)
+        ? projectId
+        : 'all';
+      const parsed = api.parseContactsText({ content, filename });
+      if (!parsed.length) throw new Error('No valid contacts with email addresses were found in this file.');
+      const existing = new Set(
+        db.listSavedContacts()
+          .filter((c) => (c.projectId || 'all') === targetProject)
+          .map((c) => c.email.toLowerCase()),
+      );
+      let imported = 0;
+      let skipped = 0;
+      for (const item of parsed) {
+        if (existing.has(item.email.toLowerCase())) {
+          skipped += 1;
+          continue;
+        }
+        db.saveContact({ ...item, projectId: targetProject });
+        existing.add(item.email.toLowerCase());
+        imported += 1;
+      }
+      db.audit('contacts.imported', { imported, skipped, projectId: targetProject });
+      return { imported, skipped, total: parsed.length };
+    },
+
+    exportContactsText({ projectId = 'all', format = 'csv' } = {}) {
+      const targetProject = text(projectId, 64) || 'all';
+      const { saved } = db.listAllContacts({ projectId: targetProject });
+      const fmt = format === 'vcard' ? 'vcard' : 'csv';
+      const stamp = new Date().toISOString().slice(0, 10);
+      const content = fmt === 'vcard' ? exportVcardContacts(saved) : exportCsvContacts(saved);
+      const ext = fmt === 'vcard' ? 'vcf' : 'csv';
+      return { filename: `emargy-contacts-${stamp}.${ext}`, content, count: saved.length };
+    },
+
+    /**
+     * Queue a personalized Mail Merge campaign through the encrypted outbox,
+     * staggered by delaySeconds so SMTP/Resend rate limits are respected and
+     * any queued message can be inspected or cancelled in Outbox.
+     */
+    async sendBulk(input = {}) {
+      const account = db.getAccount(text(input.accountId, 64));
+      const rawRecipients = Array.isArray(input.recipients) ? input.recipients : [];
+      const seen = new Set();
+      const recipients = [];
+      for (const r of rawRecipients) {
+        const email = String(r?.email || '').trim().toLowerCase();
+        if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) || seen.has(email)) continue;
+        seen.add(email);
+        recipients.push({
+          email,
+          name: text(r?.name, 120),
+          company: text(r?.company, 120),
+          phone: text(r?.phone, 60),
+        });
+        if (recipients.length >= 500) break;
+      }
+      if (!recipients.length) throw new Error('Add at least one valid recipient.');
+
+      const subjectTpl = text(input.subject, 500);
+      if (!subjectTpl) throw new Error('Subject is required.');
+      const htmlTpl = String(input.html || '').slice(0, 1_500_000);
+      const bodyTpl = String(input.body || '').slice(0, 500_000);
+      if (!htmlTpl.replace(/<[^>]+>/g, '').trim() && !bodyTpl.trim()) {
+        throw new Error('Write a message before sending.');
+      }
+
+      const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+      const totalBytes = attachments.reduce((sum, f) => sum + Number(f?.size || 0), 0);
+      if (totalBytes > MAX_ATTACHMENTS_BYTES) throw new Error('Attachments must be 25 MB or less in total.');
+      const cleanAttachments = attachments.map((file) => ({
+        filename: text(file.filename, 255) || 'attachment',
+        contentType: text(file.contentType, 255) || 'application/octet-stream',
+        size: Number(file.size || 0),
+        content: String(file.content || ''),
+      }));
+
+      const defaultDelay = account.authType === 'resend' ? 2 : 5;
+      const delaySeconds = Math.max(1, Math.min(60, Number(input.delaySeconds) || defaultDelay));
+      const includeUnsubscribe = input.includeUnsubscribe !== false;
+      const now = Date.now();
+      const startAt = now + Math.max(5, settings().undoSeconds) * 1000;
+      const batchId = db.id();
+
+      for (let i = 0; i < recipients.length; i += 1) {
+        const r = recipients[i];
+        const toHeader = r.name ? `"${r.name.replace(/"/g, '')}" <${r.email}>` : r.email;
+        const subject = renderMergeTemplate(subjectTpl, r, { html: false });
+        const html = htmlTpl ? renderMergeTemplate(htmlTpl, r, { html: true }) : '';
+        const body = renderMergeTemplate(bodyTpl, r, { html: false });
+        const sendAt = startAt + i * delaySeconds * 1000;
+        const payload = {
+          accountId: account.id,
+          to: toHeader,
+          subject,
+          html,
+          body,
+          attachments: cleanAttachments,
+          listUnsubscribe: includeUnsubscribe ? account.email : '',
+        };
+        const { raw, envelope, messageId } = await buildRawMessage(account, payload);
+        db.enqueueOutbox(account.id, {
+          to: toHeader,
+          subject,
+          messageId,
+          envelope,
+          raw: raw.toString('base64'),
+          draft: payload,
+          scheduled: i > 0,
+          bulkBatchId: batchId,
+        }, sendAt);
+      }
+
+      db.audit('message.bulk_queued', { accountId: account.id, count: recipients.length, delaySeconds, batchId });
+      outbox.schedule?.();
+      emit('outbox:changed', api.state());
+      return { queued: recipients.length, batchId, state: api.state() };
     },
 
     saveSignature(input = {}) {

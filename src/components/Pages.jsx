@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  AlarmClock, AlertTriangle, BellRing, BookmarkPlus, CalendarClock, Check, Clock, FileText, Mail, MailOpen, Paperclip, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, Trash2, Users, X,
+  AlarmClock, AlertTriangle, BellRing, BookmarkPlus, CalendarClock, Check, Clock, Download, FileText, Mail, MailOpen, Paperclip, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, Trash2, Upload, Users, X,
 } from 'lucide-react';
 import WhenPicker from './WhenPicker';
 import { classNames, displayName, formatFullDate, formatListDate, formatWhen } from '../lib/format';
@@ -181,11 +181,12 @@ export function RemindersPage({ t, language, state, setState, onToast, onOpen })
   );
 }
 
-export function ContactsPage({ t, state, onComposeTo, onToast }) {
+export function ContactsPage({ t, state, onComposeTo, onBulkCompose, onToast }) {
   const [projectId, setProjectId] = useState('all');
   const [query, setQuery] = useState('');
   const [data, setData] = useState({ saved: [], discovered: [] });
   const [editing, setEditing] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
   const projectsById = Object.fromEntries(state.projects.map((p) => [p.id, p]));
   const errorText = (error) => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -193,6 +194,42 @@ export function ContactsPage({ t, state, onComposeTo, onToast }) {
     api.listContacts({ projectId, query }).then(setData).catch(() => {});
   };
   useEffect(() => { load(); }, [projectId, query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleSelect = (id) => {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const doImport = async () => {
+    try {
+      const res = await api.importContacts({ projectId });
+      if (!res) return;
+      load();
+      onToast(t('contactsImported', { imported: res.imported, skipped: res.skipped }));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+
+  const doExport = async (format) => {
+    try {
+      const res = await api.exportContacts({ projectId, format });
+      if (!res) return;
+      onToast(t('contactsExported', { n: res.count }));
+    } catch (error) {
+      onToast(errorText(error), 'error');
+    }
+  };
+
+  const launchBulk = () => {
+    const picked = selected.size
+      ? data.saved.filter((c) => selected.has(c.id))
+      : data.saved;
+    onBulkCompose?.(picked);
+  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -239,7 +276,7 @@ export function ContactsPage({ t, state, onComposeTo, onToast }) {
   });
 
   return (
-    <div className="page">
+    <div className="page contacts-page">
       <header className="page-head">
         <h1>{t('contacts')}</h1>
         <p>{t('contactsHint')}</p>
@@ -258,7 +295,15 @@ export function ContactsPage({ t, state, onComposeTo, onToast }) {
             <Search size={15} />
             <input dir="auto" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchContacts')} />
           </div>
-          <button className="button primary" onClick={() => setEditing(emptyForm())}><Plus size={15} />{t('newContact')}</button>
+          <button type="button" className="button ghost" onClick={doImport}><Upload size={15} />{t('importContacts')}</button>
+          <button type="button" className="button ghost" disabled={!data.saved.length} onClick={() => doExport('csv')}><Download size={15} />CSV</button>
+          <button type="button" className="button ghost" disabled={!data.saved.length} onClick={() => doExport('vcard')}><Download size={15} />vCard</button>
+          {onBulkCompose && (
+            <button type="button" className="button ghost" onClick={launchBulk}>
+              <Send size={14} />{selected.size ? t('bulkSendSelected', { n: selected.size }) : t('bulkTitle')}
+            </button>
+          )}
+          <button type="button" className="button primary" onClick={() => setEditing(emptyForm())}><Plus size={15} />{t('newContact')}</button>
         </div>
       </div>
 
@@ -292,7 +337,10 @@ export function ContactsPage({ t, state, onComposeTo, onToast }) {
             {data.saved.map((c) => {
               const proj = projectsById[c.projectId];
               return (
-                <div key={c.id} className="page-row">
+                <div key={c.id} className={classNames('page-row', selected.has(c.id) && 'is-selected')}>
+                  <label className="contact-check">
+                    <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggleSelect(c.id)} aria-label={c.name || c.email} />
+                  </label>
                   <div className="page-row-main static">
                     <Users size={16} className="muted-icon" />
                     <span className="page-row-text">

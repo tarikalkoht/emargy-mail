@@ -186,6 +186,8 @@ function Notifications({ t, state, setState }) {
   };
   return (
     <div className="settings-section">
+      <div className="settings-section-head"><div><h2>{t('tab_notifications')}</h2></div></div>
+      <div className="settings-card settings-card-list">
       <Segmented label={t('notifyMode')} value={s.notifyMode || 'all'} options={[['all', t('notifyAll')], ['important', t('notifyImportant')], ['off', t('off')]]} onChange={(v) => update({ notifyMode: v })} />
       <p className="setting-note">{t('notifyModeHint')}</p>
       <Toggle label={t('notifyPreview')} hint={t('notifyPreviewHint')} checked={s.notifyPreview !== false} onChange={(v) => update({ notifyPreview: v })} />
@@ -212,6 +214,7 @@ function Notifications({ t, state, setState }) {
             </label>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -241,6 +244,8 @@ function Appearance({ t, state, setState, onToast, onSceneChanged }) {
   const choices = [['trays', t('sceneTrays')], ['dawn', t('sceneDawn')], ['night', t('sceneNight')], ['plain', t('scenePlain')]];
   return (
     <div className="settings-section">
+      <div className="settings-section-head"><div><h2>{t('tab_appearance')}</h2></div></div>
+      <div className="settings-card settings-card-list">
       <Segmented label={t('theme')} value={s.theme} options={[['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]]} onChange={(v) => update({ theme: v })} />
       <Segmented label={t('density')} value={s.density} options={[['comfortable', t('densityComfortable')], ['compact', t('densityCompact')]]} onChange={(v) => update({ density: v })} />
       <div className="setting-block">
@@ -262,6 +267,7 @@ function Appearance({ t, state, setState, onToast, onSceneChanged }) {
           <button className="button ghost small" onClick={pick}><ImagePlus size={14} />{image ? t('sceneReplace') : t('sceneChoose')}</button>
           {image && <button className="button ghost small danger-text" onClick={remove}><Trash2 size={14} />{t('sceneRemove')}</button>}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -309,6 +315,8 @@ function General({ t, state, setState, language, onToast }) {
   useEffect(() => { api.appInfo().then(setInfo).catch(() => {}); }, []);
   return (
     <div className="settings-section">
+      <div className="settings-section-head"><div><h2>{t('tab_general')}</h2></div></div>
+      <div className="settings-card settings-card-list">
       <Segmented label={t('language')} value={language} options={[['ar', 'العربية'], ['en', 'English']]} onChange={async (v) => setState(await api.setLanguage(v))} />
       <div className="setting-row">
         <span><strong>{t('undoSend')}</strong><small>{t('undoSendHint')}</small></span>
@@ -325,6 +333,7 @@ function General({ t, state, setState, language, onToast }) {
       <AiSetting t={t} value={s.aiProvider || 'auto'} onChange={(v) => update({ aiProvider: v })} onToast={onToast} />
       <UpdateSetting t={t} enabled={s.autoUpdate !== false} onChange={(v) => update({ autoUpdate: v })} />
       <StorageSetting t={t} days={s.bodyCacheDays ?? 90} onDays={(v) => update({ bodyCacheDays: v })} onToast={onToast} />
+      </div>
     </div>
   );
 }
@@ -767,11 +776,14 @@ function Security({ t, state, setState, onView, onToast }) {
 
   return (
     <div className="settings-section">
-      <ul className="security-list">
-        {['sec1', 'sec2', 'sec3', 'sec4', 'sec5', 'sec6', 'sec7'].map((key) => <li key={key}><ShieldCheck size={16} />{t(key)}</li>)}
-      </ul>
-      <p className="section-hint">{t('dataLocation')}</p>
-      <div><button className="button ghost" onClick={() => onView('activity')}>{t('openActivity')}</button></div>
+      <div className="settings-section-head"><div><h2>{t('tab_security')}</h2></div></div>
+      <section className="settings-card">
+        <ul className="security-list">
+          {['sec1', 'sec2', 'sec3', 'sec4', 'sec5', 'sec6', 'sec7'].map((key) => <li key={key}><ShieldCheck size={16} />{t(key)}</li>)}
+        </ul>
+        <p className="section-hint">{t('dataLocation')}</p>
+        <div><button className="button ghost" onClick={() => onView('activity')}>{t('openActivity')}</button></div>
+      </section>
 
       <section className="settings-card security-box">
         <h3>{t('backupTitle')}</h3>

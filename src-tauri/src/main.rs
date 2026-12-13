@@ -308,6 +308,93 @@ async fn rpc(
                 .await;
             Ok(Value::String(dest.to_string_lossy().to_string()))
         }
+        "contacts:import" => {
+            let project_id = args
+                .first()
+                .and_then(|v| v.get("projectId"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("all")
+                .to_string();
+            let picked = app
+                .dialog()
+                .file()
+                .add_filter("Contacts (CSV / vCard)", &["csv", "vcf", "vcard", "txt"])
+                .blocking_pick_file();
+            let Some(src) = picked.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            let meta = fs::metadata(&src).map_err(|e| e.to_string())?;
+            if meta.len() > 5 * 1024 * 1024 {
+                return Err("Contacts file must be smaller than 5 MB.".to_string());
+            }
+            let content = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+            let filename = src
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("contacts.csv")
+                .to_string();
+            let sc = state.sidecar().await?;
+            sc.call(
+                "contacts:importText",
+                vec![json!({ "content": content, "filename": filename, "projectId": project_id })],
+            )
+            .await
+        }
+        "contacts:parseFile" => {
+            let picked = app
+                .dialog()
+                .file()
+                .add_filter("Contacts (CSV / vCard)", &["csv", "vcf", "vcard", "txt"])
+                .blocking_pick_file();
+            let Some(src) = picked.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            let meta = fs::metadata(&src).map_err(|e| e.to_string())?;
+            if meta.len() > 5 * 1024 * 1024 {
+                return Err("Contacts file must be smaller than 5 MB.".to_string());
+            }
+            let content = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+            let filename = src
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("contacts.csv")
+                .to_string();
+            let sc = state.sidecar().await?;
+            sc.call(
+                "contacts:parseText",
+                vec![json!({ "content": content, "filename": filename })],
+            )
+            .await
+        }
+        "contacts:export" => {
+            let sc = state.sidecar().await?;
+            let exported = sc.call("contacts:exportText", args).await?;
+            let filename = exported
+                .get("filename")
+                .and_then(|v| v.as_str())
+                .unwrap_or("emargy-contacts.csv")
+                .to_string();
+            let content = exported
+                .get("content")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let count = exported.get("count").and_then(|v| v.as_u64()).unwrap_or(0);
+            let is_vcf = filename.ends_with(".vcf");
+            let saved = app
+                .dialog()
+                .file()
+                .set_file_name(&filename)
+                .add_filter(
+                    if is_vcf { "vCard" } else { "CSV (Excel)" },
+                    if is_vcf { &["vcf"] } else { &["csv"] },
+                )
+                .blocking_save_file();
+            let Some(dest) = saved.and_then(|p| p.into_path().ok()) else {
+                return Ok(Value::Null);
+            };
+            fs::write(&dest, content.as_bytes()).map_err(|e| e.to_string())?;
+            Ok(json!({ "path": dest.to_string_lossy(), "count": count }))
+        }
         "backup:export" => {
             let sc = state.sidecar().await?;
             let exported = sc.call("backup:exportBuffer", args).await?;

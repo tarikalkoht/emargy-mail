@@ -201,7 +201,7 @@ export default function SignatureEditor({ t, language, state, setState, onToast 
                     <span className="sig-kind-pill">{kindLabel}</span>
                     {used > 0 && <span className="sig-usage-pill">{t('accountsCount', { n: used })}</span>}
                   </div>
-                  {snippet && <small dir="auto" className="sig-card-snippet">{snippet}</small>}
+                  {snippet && <small className="sig-card-snippet"><span dir="auto">{snippet}</span></small>}
                 </button>
                 <div className="sig-card-actions">
                   <button type="button" className="icon-button quiet" onClick={() => openSignature(signature)} title={t('edit')} aria-label={t('edit')}><Pencil size={15} /></button>
