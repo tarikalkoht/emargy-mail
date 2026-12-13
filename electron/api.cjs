@@ -6,6 +6,7 @@ const { CATEGORIES } = require('./categorize.cjs');
 const { buildInviteReply } = require('./calendar.cjs');
 const { sanitizeRule, matchingRules } = require('./rules.cjs');
 const { encryptBackup, decryptBackup, buildBackupPayload, restoreBackupPayload } = require('./backup.cjs');
+const { parseAddressList } = require('./db.cjs');
 
 const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;
 const PROVIDERS = new Set(['custom', 'gmail', 'zoho', 'outlook']);
@@ -647,7 +648,15 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
     /** Not spam: trust this sender from now on and bring the mail back to the inbox. */
     async markNotSpam(messageIds) {
       const list = ids(messageIds).map((id) => db.getMessage(id));
-      for (const message of list) db.setSenderRule(message.fromAddress, { verdict: 'safe' });
+      for (const message of list) {
+        const sender = message.fromAddress || parseAddressList(message.from)[0]?.address || '';
+        if (sender) db.setSenderRule(sender, { verdict: 'safe' });
+        if (['spam', 'suspicious'].includes(message.serverTrust) || ['spam', 'suspicious'].includes(message.trust)) {
+          message.serverTrust = '';
+          message.trust = '';
+          db.db.prepare("UPDATE messages SET trust = 'safe' WHERE id = ?").run(message.id);
+        }
+      }
       for (const message of list) {
         if (message.folderRole !== 'junk') continue;
         const inbox = db.listAllFolders().find((f) => f.accountId === message.accountId && f.role === 'inbox');
@@ -657,13 +666,20 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
         }
       }
       db.audit('message.not_spam', { count: list.length });
+      emit('mail:changed', { newInbox: [] });
       return api.state();
     },
 
     /** Spam: move to Junk (where the account has one) and treat the sender as spam from now on. */
     async markSpam(messageIds) {
       const list = ids(messageIds).map((id) => db.getMessage(id));
-      for (const message of list) db.setSenderRule(message.fromAddress, { verdict: 'spam' });
+      for (const message of list) {
+        const sender = message.fromAddress || parseAddressList(message.from)[0]?.address || '';
+        if (sender) db.setSenderRule(sender, { verdict: 'spam' });
+        message.serverTrust = 'spam';
+        message.trust = 'spam';
+        db.db.prepare("UPDATE messages SET trust = 'spam' WHERE id = ?").run(message.id);
+      }
       for (const message of list) {
         const junk = db.listAllFolders().find((f) => f.accountId === message.accountId && f.role === 'junk');
         if (junk && message.folderId !== junk.id) {
@@ -672,6 +688,7 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
         }
       }
       db.audit('message.spam', { count: list.length });
+      emit('mail:changed', { newInbox: [] });
       return api.state();
     },
 

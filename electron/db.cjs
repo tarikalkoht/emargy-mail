@@ -618,7 +618,8 @@ class Database {
     };
     entry.threadKey = row.thread_key || this.vault.fingerprint(threadRoot(header, row.id));
     // Older rows have no stored verdict yet: the subject and folder already tell spam apart.
-    entry.serverTrust = row.trust || classifyTrust({ subject: header.subject, from: header.from, fromAddress: header.fromAddress, folderRole: row.role });
+    // 'safe' means the reader explicitly dismissed a warning on this specific message.
+    entry.serverTrust = row.trust === 'safe' ? '' : (row.trust || classifyTrust({ subject: header.subject, from: header.from, fromAddress: header.fromAddress, folderRole: row.role }));
     entry.aiImportant = Boolean(row.ai_important);
     entry.aiChecked = Boolean(row.ai_checked);
     entry.aiNote = row.ai_note ? this.vault.decryptJson(row.ai_note) : null;
@@ -651,8 +652,8 @@ class Database {
     const rule = this.senderRule(entry.fromAddress);
     entry.category = CATEGORIES.includes(rule?.category) ? rule.category : entry.autoCategory;
     let trust = entry.serverTrust || '';
-    // "Not spam" is keyed on the From address, which anyone can fake, so it only lifts the
-    // spam filter's verdict. A failed sender check ('suspicious') always stays visible.
+    // "Not spam" is keyed on the From address, which anyone can fake, so future messages
+    // with a failed sender check ('suspicious') stay visible; marking a specific message safe clears it directly.
     if (rule?.verdict === 'safe' && trust === 'spam' && entry.folderRole !== 'junk') trust = '';
     if (rule?.verdict === 'spam' && trust !== 'spam') trust = 'spam';
     entry.trust = trust;

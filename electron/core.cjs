@@ -49,6 +49,22 @@ function stripHtml(html = '') {
 // Names that phishing mails like to borrow in the display name.
 const BRANDS = /paypal|apple|microsoft|office ?365|outlook|google|gmail|amazon|netflix|facebook|meta(mask)?|instagram|whatsapp|dhl|fedex|aramex|cpanel|webmail|bank|binance|coinbase|wallet|support team|security team|admin(istrator)?|mail ?server|it department/i;
 
+// Legitimate parent/sibling domains owned by major brands (e.g. "Meta for Business" sends from facebook.com).
+const BRAND_DOMAINS = {
+  meta: ['meta.com', 'facebook.com', 'facebookmail.com', 'fb.com', 'instagram.com', 'whatsapp.com', 'messenger.com', 'workplace.com'],
+  facebook: ['facebook.com', 'facebookmail.com', 'fb.com', 'meta.com'],
+  instagram: ['instagram.com', 'facebookmail.com', 'meta.com'],
+  whatsapp: ['whatsapp.com', 'facebookmail.com', 'meta.com'],
+  google: ['google.com', 'gmail.com', 'googlemail.com', 'youtube.com', 'withgoogle.com'],
+  gmail: ['gmail.com', 'google.com', 'googlemail.com'],
+  microsoft: ['microsoft.com', 'office.com', 'office365.com', 'outlook.com', 'live.com', 'hotmail.com', 'microsoftonline.com', 'linkedin.com', 'github.com'],
+  office365: ['microsoft.com', 'office.com', 'office365.com', 'outlook.com', 'microsoftonline.com'],
+  outlook: ['outlook.com', 'microsoft.com', 'live.com', 'hotmail.com', 'office365.com'],
+  apple: ['apple.com', 'icloud.com', 'me.com'],
+  amazon: ['amazon.com', 'amazon.ae', 'amazon.sa', 'amazon.co.uk', 'amazon.de', 'amazonaws.com'],
+  paypal: ['paypal.com', 'paypal.ae', 'paypal.co.uk'],
+};
+
 /** The first header with this name from a raw header block (unfolded). */
 function headerValue(headers, name) {
   const text = String(headers || '').replace(/\r?\n[ \t]+/g, ' ');
@@ -95,7 +111,9 @@ function classifyTrust({ subject = '', from = '', fromAddress = '', folderRole =
   if (nameAddress && domainOf(nameAddress[0]) && !aligned(domainOf(nameAddress[0]), senderDomain)) return 'suspicious';
   if (BRANDS.test(displayName) && senderDomain) {
     const brand = displayName.toLowerCase().match(BRANDS)[0].replace(/\s+/g, '');
-    if (!senderDomain.includes(brand) && !/admin|support|security|mail ?server|it department|webmail|cpanel|bank|wallet/.test(brand)) return 'suspicious';
+    const family = BRAND_DOMAINS[brand] || [];
+    const owned = senderDomain.includes(brand) || family.some((d) => aligned(senderDomain, d));
+    if (!owned && !/admin|support|security|mail ?server|it department|webmail|cpanel|bank|wallet/.test(brand)) return 'suspicious';
   }
   // "Verified" only from a DKIM signature this app checked itself (never from a header text).
   if (dkimDomains.some((d) => aligned(String(d).toLowerCase(), senderDomain))) return 'verified';

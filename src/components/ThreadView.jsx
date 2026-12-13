@@ -471,10 +471,7 @@ export default function ThreadView({ t, language, thread, loading, project, acco
                 }
               }}
               onNotSpam={(m) => onAction('notSpam', [m.id])}
-              onMoveToJunk={(() => {
-                const junk = folders.find((f) => f.accountId === message.accountId && f.role === 'junk');
-                return junk && message.folderId !== junk.id ? () => onAction('move', [message.id], junk.id) : null;
-              })()}
+              onMoveToJunk={message.folderRole !== 'junk' ? () => onAction('spam', [message.id]) : null}
             />
           ))}
         </div>

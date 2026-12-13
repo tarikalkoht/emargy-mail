@@ -15,11 +15,52 @@ describe('spam and trust verdicts', () => {
     expect(classifyTrust({ subject: 'Hello', folderRole: 'junk' })).toBe('spam');
   });
 
-  it('marks failed authentication and brand impersonation as suspicious', () => {
+  it('marks failed authentication and brand impersonation as suspicious, without flagging legitimate brand families', () => {
     const own = ['paloma.hostns.test', 'hostns.test'];
     expect(classifyTrust({ from: 'Bank <x@bank.test>', fromAddress: 'x@bank.test', authServers: own, headers: headers(['Authentication-Results: paloma.hostns.test; dmarc=fail header.from=bank.test']) })).toBe('suspicious');
     expect(classifyTrust({ from: 'MetaMask Support <help@random-host.test>', fromAddress: 'help@random-host.test' })).toBe('suspicious');
     expect(classifyTrust({ from: '"info@emargy.com" <billing@evil.test>', fromAddress: 'billing@evil.test' })).toBe('suspicious');
+    // Legitimate Meta / Google / Microsoft domain families must not be flagged suspicious.
+    expect(classifyTrust({ from: 'Meta for Business <noreply@business-updates.facebook.com>', fromAddress: 'noreply@business-updates.facebook.com' })).toBe('');
+    expect(classifyTrust({ from: 'Google Cloud <no-reply@youtube.com>', fromAddress: 'no-reply@youtube.com' })).toBe('');
+    expect(classifyTrust({ from: 'Microsoft 365 <no-reply@office365.com>', fromAddress: 'no-reply@office365.com' })).toBe('');
+  });
+
+  it('markNotSpam clears both suspicious and spam verdicts permanently, and markSpam marks spam', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { Vault } = require('../electron/vault.cjs');
+    const { Database } = require('../electron/db.cjs');
+    const { createApi } = require('../electron/api.cjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emargy-trust-'));
+    try {
+      const vault = new Vault({ rawKey: Buffer.alloc(32, 9) });
+      const db = new Database({ file: path.join(dir, 'emargy.db'), vault });
+      const moved = [];
+      const api = createApi({
+        db,
+        sync: { statuses: () => ({}), worker: () => ({ moveTo: async (m, fid) => moved.push({ id: m.id, fid }) }) },
+        outbox: { retry: () => {} },
+        emit: () => {},
+      });
+      const pId = db.createProject({ name: 'Test', color: '#017B66' });
+      const aId = db.createAccount({ projectId: pId, email: 'me@emargy.test', provider: 'custom' });
+      const inbox = db.upsertFolder(aId, 'INBOX', 'inbox', 'INBOX');
+      const junk = db.upsertFolder(aId, 'Junk', 'junk', 'Junk');
+      const [m1] = db.insertMessages(inbox, [{
+        uid: 1, projectId: pId, subject: 'Alerts', from: 'MetaMask <noreply@other.test>',
+        fromAddress: 'noreply@other.test', to: 'me@emargy.test', dateValue: Date.now(), trust: 'suspicious', size: 100,
+      }]);
+      expect(db.getMessage(m1.id).trust).toBe('suspicious');
+      await api.markNotSpam([m1.id]);
+      expect(db.getMessage(m1.id).trust).toBe('');
+      await api.markSpam([m1.id]);
+      expect(moved).toEqual([{ id: m1.id, fid: junk.id }]);
+      db.close();
+    } finally {
+      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* ignore */ }
+    }
   });
 
   it('marks mail as verified only from a DKIM signature the app checked itself', () => {
