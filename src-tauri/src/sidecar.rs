@@ -24,6 +24,7 @@ pub struct SidecarBridge {
 pub struct SidecarInit {
     pub node_path: PathBuf,
     pub script_path: PathBuf,
+    pub exe_path: PathBuf,
     pub data_dir: PathBuf,
     pub vault_key_b64: String,
     pub version: String,
@@ -135,6 +136,7 @@ impl SidecarBridge {
         let init_msg = json!({
             "type": "init",
             "dataDir": init.data_dir.to_string_lossy(),
+            "exePath": init.exe_path.to_string_lossy(),
             "vaultKeyBase64": init.vault_key_b64,
             "version": init.version,
             "isPackaged": init.is_packaged,
@@ -149,7 +151,7 @@ impl SidecarBridge {
             writer.flush().await.map_err(|e| e.to_string())?;
         }
 
-        tokio::time::timeout(std::time::Duration::from_secs(20), ready_rx)
+        tokio::time::timeout(std::time::Duration::from_secs(60), ready_rx)
             .await
             .map_err(|_| "Timed out waiting for mail engine startup.".to_string())?
             .map_err(|_| "Mail engine closed during startup.".to_string())??;
@@ -230,10 +232,7 @@ fn handle_host_action(app: &AppHandle, action: &str, payload: Value) {
             let _ = if enabled { mgr.enable() } else { mgr.disable() };
         }
         "quit" => {
-            if let Some(flag) = app.try_state::<crate::QuittingFlag>() {
-                flag.0.store(true, Ordering::SeqCst);
-            }
-            app.exit(0);
+            crate::request_clean_quit(app.clone());
         }
         _ => {}
     }

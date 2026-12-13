@@ -168,10 +168,11 @@ function init(opts) {
   outbox = new Outbox({ db, sync, emit: forward });
   api = createApi({ db, sync, outbox, emit: forward });
   updater = new Updater({
-    currentVersion: config.version || '0.13.0',
+    currentVersion: config.version || '0.13.2',
     isPackaged: Boolean(config.isPackaged),
     portable: Boolean(config.portable),
     store: Boolean(config.store),
+    relaunchExe: config.exePath || null,
     emit: (status) => { emitEvent('update:status', status); notifyUpdate(status); },
     onQuit: () => hostAction('quit', {}),
   });

@@ -18,16 +18,57 @@ use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_shell::ShellExt;
+use tokio::sync::watch;
 
 use crate::sidecar::{SidecarBridge, SidecarInit};
 
 pub struct QuittingFlag(pub AtomicBool);
 
 struct AppState {
-    sidecar: Arc<SidecarBridge>,
+    sidecar_rx: watch::Receiver<Option<Result<Arc<SidecarBridge>, String>>>,
+    close_to_tray: Arc<AtomicBool>,
     store_build: bool,
     portable: bool,
     version: String,
+}
+
+impl AppState {
+    async fn sidecar(&self) -> Result<Arc<SidecarBridge>, String> {
+        let mut rx = self.sidecar_rx.clone();
+        let ready = rx
+            .wait_for(|v| v.is_some())
+            .await
+            .map_err(|_| "Mail engine startup was cancelled.".to_string())?;
+        ready.as_ref().unwrap().clone()
+    }
+
+    fn current_sidecar(&self) -> Option<Arc<SidecarBridge>> {
+        self.sidecar_rx
+            .borrow()
+            .as_ref()
+            .and_then(|res| res.as_ref().ok())
+            .cloned()
+    }
+}
+
+pub fn request_clean_quit(app: AppHandle) {
+    if let Some(flag) = app.try_state::<QuittingFlag>() {
+        if flag.0.swap(true, Ordering::SeqCst) {
+            return;
+        }
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.hide();
+    }
+    let sc = app
+        .try_state::<AppState>()
+        .and_then(|st| st.current_sidecar());
+    tauri::async_runtime::spawn(async move {
+        if let Some(sidecar) = sc {
+            sidecar.shutdown().await;
+        }
+        app.exit(0);
+    });
 }
 
 fn is_store_build(exe_dir: &std::path::Path) -> bool {
@@ -51,7 +92,6 @@ fn resolve_sidecar_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> 
     let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_dir = exe_path.parent().ok_or("Executable directory missing.")?;
 
-    // Production packaged layout: emargy-node(.exe) next to app binary, backend in resource_dir/resources/backend
     #[cfg(windows)]
     let bin_name = "emargy-node.exe";
     #[cfg(not(windows))]
@@ -62,7 +102,6 @@ fn resolve_sidecar_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> 
         node_candidates.push(res_dir.join(bin_name));
     }
 
-    // Development fallback: system `node` + workspace `electron/sidecar.cjs`
     let packaged_node = node_candidates.into_iter().find(|p| p.exists());
 
     let mut script_candidates = Vec::new();
@@ -71,7 +110,6 @@ fn resolve_sidecar_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> 
         script_candidates.push(res_dir.join("backend").join("electron").join("sidecar.cjs"));
     }
     script_candidates.push(exe_dir.join("resources").join("backend").join("electron").join("sidecar.cjs"));
-    // Dev mode (running from src-tauri/target/debug)
     if let Some(repo) = exe_dir.ancestors().nth(3) {
         script_candidates.push(repo.join("electron").join("sidecar.cjs"));
     }
@@ -113,7 +151,6 @@ fn show_main_window(app: &AppHandle) {
 async fn rpc(
     app: AppHandle,
     state: State<'_, AppState>,
-    quitting: State<'_, QuittingFlag>,
     channel: String,
     args: Vec<Value>,
 ) -> Result<Value, String> {
@@ -127,9 +164,7 @@ async fn rpc(
             "shell": "tauri"
         })),
         "app:quit" => {
-            quitting.0.store(true, Ordering::SeqCst);
-            state.sidecar.shutdown().await;
-            app.exit(0);
+            request_clean_quit(app);
             Ok(Value::Bool(true))
         }
         "window:theme" => {
@@ -224,7 +259,8 @@ async fn rpc(
             Ok(Value::Array(out))
         }
         "attachment:save" => {
-            let fetched = state.sidecar.call("attachment:fetch", args.clone()).await?;
+            let sc = state.sidecar().await?;
+            let fetched = sc.call("attachment:fetch", args.clone()).await?;
             let filename = fetched
                 .get("filename")
                 .and_then(|v| v.as_str())
@@ -249,14 +285,14 @@ async fn rpc(
                 .and_then(|v| v.get("messageId"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let _ = state
-                .sidecar
+            let _ = sc
                 .call("attachment:audited", vec![json!({ "messageId": msg_id, "filename": filename })])
                 .await;
             Ok(Value::String(dest.to_string_lossy().to_string()))
         }
         "backup:export" => {
-            let exported = state.sidecar.call("backup:exportBuffer", args).await?;
+            let sc = state.sidecar().await?;
+            let exported = sc.call("backup:exportBuffer", args).await?;
             let b64 = exported
                 .get("contentBase64")
                 .and_then(|v| v.as_str())
@@ -290,18 +326,31 @@ async fn rpc(
                 return Ok(Value::Null);
             };
             let bytes = fs::read(&src).map_err(|e| e.to_string())?;
-            state
-                .sidecar
-                .call(
-                    "backup:importBuffer",
-                    vec![json!({
-                        "contentBase64": B64.encode(&bytes),
-                        "passphrase": passphrase,
-                    })],
-                )
-                .await
+            let sc = state.sidecar().await?;
+            sc.call(
+                "backup:importBuffer",
+                vec![json!({
+                    "contentBase64": B64.encode(&bytes),
+                    "passphrase": passphrase,
+                })],
+            )
+            .await
         }
-        _ => state.sidecar.call(&channel, args).await,
+        _ => {
+            let sc = state.sidecar().await?;
+            let res = sc.call(&channel, args).await?;
+            // Keep closeToTray cached in an AtomicBool so CloseRequested never blocks the UI thread.
+            if matches!(channel.as_str(), "state:get" | "settings:update") {
+                if let Some(v) = res
+                    .get("settings")
+                    .and_then(|s| s.get("closeToTray"))
+                    .and_then(|b| b.as_bool())
+                {
+                    state.close_to_tray.store(v, Ordering::Relaxed);
+                }
+            }
+            Ok(res)
+        }
     }
 }
 
@@ -320,16 +369,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 show_main_window(app);
                 let _ = app.emit("compose:new", json!({}));
             }
-            "quit" => {
-                if let Some(flag) = app.try_state::<QuittingFlag>() {
-                    flag.0.store(true, Ordering::SeqCst);
-                }
-                if let Some(st) = app.try_state::<AppState>() {
-                    let sc = Arc::clone(&st.sidecar);
-                    tauri::async_runtime::block_on(async move { sc.shutdown().await });
-                }
-                app.exit(0);
-            }
+            "quit" => request_clean_quit(app.clone()),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -377,25 +417,33 @@ fn main() {
             let key = vault_key::load_or_create_vault_key(&data_dir)?;
             let (node_path, script_path) = resolve_sidecar_paths(&handle)?;
 
-            let sidecar = tauri::async_runtime::block_on(SidecarBridge::spawn(
-                handle.clone(),
-                SidecarInit {
-                    node_path,
-                    script_path,
-                    data_dir,
-                    vault_key_b64: B64.encode(key),
-                    version: version.clone(),
-                    is_packaged: !cfg!(debug_assertions),
-                    store: store_build,
-                    portable,
-                },
-            ))?;
+            let (sidecar_tx, sidecar_rx) = watch::channel(None);
+            let close_to_tray = Arc::new(AtomicBool::new(true));
 
             app.manage(AppState {
-                sidecar,
+                sidecar_rx,
+                close_to_tray,
                 store_build,
                 portable,
+                version: version.clone(),
+            });
+
+            // Start the Node mail engine off the UI thread so the window never freezes on large mailboxes.
+            let spawn_handle = handle.clone();
+            let init = SidecarInit {
+                node_path,
+                script_path,
+                exe_path,
+                data_dir,
+                vault_key_b64: B64.encode(key),
                 version,
+                is_packaged: !cfg!(debug_assertions),
+                store: store_build,
+                portable,
+            };
+            tauri::async_runtime::spawn(async move {
+                let result = SidecarBridge::spawn(spawn_handle, init).await;
+                let _ = sidecar_tx.send(Some(result));
             });
 
             let link_app = handle.clone();
@@ -456,23 +504,13 @@ fn main() {
                 }
                 let close_to_tray = app
                     .try_state::<AppState>()
-                    .map(|st| {
-                        let sc = Arc::clone(&st.sidecar);
-                        tauri::async_runtime::block_on(async move {
-                            sc.call("settings:closeToTray", vec![])
-                                .await
-                                .ok()
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(true)
-                        })
-                    })
+                    .map(|st| st.close_to_tray.load(Ordering::Relaxed))
                     .unwrap_or(true);
+                api.prevent_close();
                 if close_to_tray {
-                    api.prevent_close();
                     let _ = window.hide();
-                } else if let Some(st) = app.try_state::<AppState>() {
-                    let sc = Arc::clone(&st.sidecar);
-                    tauri::async_runtime::block_on(async move { sc.shutdown().await });
+                } else {
+                    request_clean_quit(app.clone());
                 }
             }
         })
