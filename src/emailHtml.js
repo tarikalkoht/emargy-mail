@@ -74,6 +74,42 @@ export function sanitizeForEditor(html) {
 }
 
 /**
+ * Clean user-authored HTML signatures: keeps email-safe tables, inline styles,
+ * data:image/ and https:// images, and mailto:/tel:/https: links while blocking
+ * scripts, iframes, forms, event handlers, and CSS url() trackers.
+ */
+export function sanitizeSignatureHtml(html) {
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A') {
+      const href = (node.getAttribute('href') || '').trim();
+      if (href && !/^(https?:|mailto:|tel:)/i.test(href)) node.removeAttribute('href');
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+    if (node.tagName === 'IMG') {
+      const src = (node.getAttribute('src') || '').trim();
+      if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(src) && !/^https:\/\//i.test(src)) {
+        node.removeAttribute('src');
+      }
+      node.removeAttribute('srcset');
+    }
+    if (node.hasAttribute?.('style')) {
+      node.setAttribute('style', node.getAttribute('style').replace(CSS_URL, 'none'));
+    }
+  });
+  try {
+    return DOMPurify.sanitize(html || '', {
+      FORBID_TAGS: [...FORBID_TAGS, 'style'],
+      FORBID_ATTR: ['srcdoc', 'formaction', 'action', 'ping', 'http-equiv', 'background'],
+      ALLOW_DATA_ATTR: false,
+      ADD_ATTR: ['target', 'dir', 'valign', 'align', 'cellpadding', 'cellspacing', 'border', 'width', 'height', 'role'],
+    });
+  } finally {
+    DOMPurify.removeAllHooks();
+  }
+}
+
+/**
  * Turn untrusted email HTML into a document that can be shown in a sandboxed
  * iframe. Scripts, forms and embeds are removed; remote images and CSS
  * backgrounds are blocked unless the reader allows them; every link opens

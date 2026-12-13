@@ -763,7 +763,37 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
     saveSignature(input = {}) {
       const name = text(input.name, 80);
       if (!name) throw new Error('Signature name is required.');
-      db.saveSignature({ id: input.id ? text(input.id, 64) : undefined, name, html: String(input.html || '').slice(0, 2_000_000) });
+      let builder = null;
+      if (input.builder && typeof input.builder === 'object' && !Array.isArray(input.builder)) {
+        const b = input.builder;
+        builder = {
+          layout: ['classic', 'modern', 'accent', 'minimal'].includes(b.layout) ? b.layout : 'classic',
+          direction: b.direction === 'rtl' ? 'rtl' : 'ltr',
+          accentColor: /^#[0-9a-f]{6}$/i.test(String(b.accentColor || '')) ? String(b.accentColor) : '#017B66',
+          fullName: text(b.fullName, 120),
+          jobTitle: text(b.jobTitle, 120),
+          company: text(b.company, 120),
+          tagline: text(b.tagline, 180),
+          email: text(b.email, 200),
+          phone: text(b.phone, 60),
+          whatsapp: text(b.whatsapp, 60),
+          website: text(b.website, 200),
+          address: text(b.address, 200),
+          linkedin: text(b.linkedin, 200),
+          twitter: text(b.twitter, 200),
+          instagram: text(b.instagram, 200),
+          disclaimer: text(b.disclaimer, 600),
+          logo: String(b.logo || '').slice(0, 1_500_000),
+          logoSize: Math.max(28, Math.min(160, Number(b.logoSize) || 64)),
+          logoShape: ['rounded', 'circle', 'square'].includes(b.logoShape) ? b.logoShape : 'rounded',
+        };
+      }
+      db.saveSignature({
+        id: input.id ? text(input.id, 64) : undefined,
+        name,
+        html: String(input.html || '').slice(0, 2_000_000),
+        builder,
+      });
       return api.state();
     },
 

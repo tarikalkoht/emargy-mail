@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Download, HardDrive, ImagePlus, LoaderCircle, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import { SceneArt } from './EmptyScene';
 import RichEditor from './RichEditor';
+import SignatureEditor from './SignatureEditor';
 import { ColorPicker, PROJECT_COLORS } from './AccountSetup';
 import AccountAvatar from './AccountAvatar';
 import { classNames, formatSize, squarePicture } from '../lib/format';
@@ -398,90 +399,6 @@ function AccountCard({ t, account, state, setState, onToast, defaultOpen, onMove
       </footer>
       </>)}
     </article>
-  );
-}
-
-function Signatures({ t, state, setState, onToast }) {
-  const [editing, setEditing] = useState(null);
-  const [html, setHtml] = useState('');
-  useEffect(() => { if (editing) setHtml(editing.html || ''); }, [editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = async () => {
-    try {
-      setState(await api.saveSignature({ id: editing.id, name: editing.name, html }));
-      onToast(t('saved'));
-      setEditing(null);
-    } catch (error) {
-      onToast(errorText(error), 'error');
-    }
-  };
-  const assign = async (accountId, field, value) => {
-    try {
-      setState(await api.updateAccount(accountId, { [field]: value }));
-      onToast(t('saved'));
-    } catch (error) {
-      onToast(errorText(error), 'error');
-    }
-  };
-  return (
-    <div className="settings-section">
-      <p className="section-hint">{t('signaturesHint')}</p>
-      <div className="signature-list">
-        {state.signatures.map((signature) => (
-          <div key={signature.id} className={classNames('signature-item', editing?.id === signature.id && 'on')}>
-            <button onClick={() => setEditing({ ...signature })}><span dir="auto">{signature.name}</span></button>
-            <button className="icon-button quiet" onClick={async () => setState(await api.deleteSignature(signature.id))} aria-label={t('delete')}><Trash2 size={15} /></button>
-          </div>
-        ))}
-        <button className="button ghost" onClick={() => setEditing({ name: t('signatureDefaultName'), html: '' })}><Plus size={15} />{t('newSignature')}</button>
-      </div>
-      {editing && (
-        <div className="signature-editor">
-          <label className="field"><span>{t('signatureName')}</span><input dir="auto" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-          <RichEditor key={editing.id || 'new'} t={t} compact content={editing.html || '<p></p>'} onChange={setHtml} placeholder={t('signaturePlaceholder')} onError={(m) => onToast(m, 'error')} />
-          <div className="setup-actions">
-            <button className="button ghost" onClick={() => setEditing(null)}>{t('cancel')}</button>
-            <button className="button primary" onClick={save}><Check size={15} />{t('saveSignature')}</button>
-          </div>
-        </div>
-      )}
-      {!!state.accounts.length && (
-        <section className="settings-card security-box signature-assign">
-          <h3>{t('signatureAssignTitle')}</h3>
-          <p className="section-hint">{t('signatureAssignHint')}</p>
-          {state.projects.map((project) => {
-            const accounts = state.accounts.filter((a) => a.projectId === project.id);
-            if (!accounts.length) return null;
-            return (
-              <div key={project.id} className="signature-assign-group" style={{ '--project': project.color }}>
-                <span className="project-tag">{project.name}</span>
-                {accounts.map((account) => (
-                  <div key={account.id} className="signature-assign-row">
-                    <span className="signature-assign-email">
-                      <strong dir="auto">{account.displayName || account.email}</strong>
-                      <small dir="ltr">{account.email}</small>
-                    </span>
-                    <label className="field">
-                      <span>{t('signatureNew')}</span>
-                      <select value={account.signatureNew || ''} onChange={(e) => assign(account.id, 'signatureNew', e.target.value)}>
-                        <option value="">{t('noSignature')}</option>
-                        {state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>{t('signatureReply')}</span>
-                      <select value={account.signatureReply || ''} onChange={(e) => assign(account.id, 'signatureReply', e.target.value)}>
-                        <option value="">{t('noSignature')}</option>
-                        {state.signatures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
-                    </label>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </section>
-      )}
-    </div>
   );
 }
 
@@ -904,7 +821,7 @@ export default function SettingsView({ t, state, setState, language, onToast, on
           {tab === 'notifications' && <Notifications t={t} state={state} setState={setState} />}
           {tab === 'appearance' && <Appearance t={t} state={state} setState={setState} onToast={onToast} onSceneChanged={onSceneChanged} />}
           {tab === 'accounts' && <AccountsByProject t={t} state={state} setState={setState} onToast={onToast} onAddAccount={onAddAccount} />}
-          {tab === 'signatures' && <Signatures t={t} state={state} setState={setState} onToast={onToast} />}
+          {tab === 'signatures' && <SignatureEditor t={t} language={language} state={state} setState={setState} onToast={onToast} />}
           {tab === 'templates' && <Templates t={t} state={state} setState={setState} onToast={onToast} />}
           {tab === 'rules' && <Rules t={t} state={state} setState={setState} onToast={onToast} />}
           {tab === 'projects' && <Projects t={t} state={state} setState={setState} onToast={onToast} />}

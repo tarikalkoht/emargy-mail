@@ -89,7 +89,7 @@ export default function Composer({ t, language, accounts, signatures, templates 
   const onReady = (editor) => {
     editorRef.current = editor;
     let hasSignature = false;
-    editor.state.doc.forEach((node) => { if (node.type.name === 'signatureBlock') hasSignature = true; });
+    editor.state.doc.forEach((node) => { if (['signatureBlock', 'signatureHtmlBlock'].includes(node.type.name)) hasSignature = true; });
     if (!initial?.id && !hasSignature) {
       const signature = signatureFor(account, signatures, mode);
       if (signature) setSignature(editor, signature.html);
@@ -138,7 +138,7 @@ export default function Composer({ t, language, accounts, signatures, templates 
     if (empty) {
       let end = null;
       editor.state.doc.forEach((node, offset) => {
-        if (end === null && ['signatureBlock', 'quoteBlock'].includes(node.type.name)) end = offset;
+        if (end === null && ['signatureBlock', 'signatureHtmlBlock', 'quoteBlock'].includes(node.type.name)) end = offset;
       });
       from = 0;
       to = end ?? editor.state.doc.content.size;

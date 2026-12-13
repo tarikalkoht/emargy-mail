@@ -1217,10 +1217,11 @@ class Database {
       .map((row) => ({ id: row.id, ...this.vault.decryptJson(row.data) }));
   }
 
-  saveSignature({ id, name, html }) {
+  saveSignature({ id, name, html, builder = null }) {
     const signatureId = id || this.id();
+    const payload = builder ? { name, html, builder } : { name, html };
     this.db.prepare(`INSERT INTO signatures (id, created_at, data) VALUES (?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET data = excluded.data`).run(signatureId, Date.now(), this.vault.encryptJson({ name, html }));
+      ON CONFLICT(id) DO UPDATE SET data = excluded.data`).run(signatureId, Date.now(), this.vault.encryptJson(payload));
     return signatureId;
   }
 

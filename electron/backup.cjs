@@ -104,7 +104,7 @@ function restoreBackupPayload(db, payload) {
   for (const sig of payload.signatures || []) {
     if (!sig?.name) continue;
     if (!existingSigs.has(sig.name.toLowerCase())) {
-      const id = db.saveSignature({ name: sig.name, html: sig.html || '' });
+      const id = db.saveSignature({ name: sig.name, html: sig.html || '', builder: sig.builder || null });
       sigMap.set(sig.id, id);
       existingSigs.add(sig.name.toLowerCase());
       summary.signatures += 1;
