@@ -2,44 +2,47 @@
 
 ✅ done · 🔶 partly done · ⬜ not started
 
-## Done (up to 0.12)
+## Done (up to 0.15.0)
 
 **Foundation and desktop app**
-- ✅ Projects, accounts, folders, a unified inbox per project and for everything.
-- ✅ Project and receiving address shown on every message; projects and accounts in your own order; account pictures.
-- ✅ Generic IMAP/SMTP with server auto-detection; Gmail, Zoho and others by app password; Sign in with Microsoft (OAuth); Resend.
-- ✅ Conversations, inbox tabs, attachments, drafts, signatures, rich editor, undo send.
-- ✅ Spell checking while typing (Arabic and English, suggestions on right-click), printing a message (or Save as PDF), one-click unsubscribe from newsletters.
-- ✅ Encrypted local storage with the key held by the operating system; body-cache retention and "Free up space".
+- ✅ **Tauri 2 desktop shell** with Node.js sidecar (~70% smaller download, fast async startup, seamless automatic vault migration from v0.12 Electron).
+- ✅ Projects, accounts, folders, a unified inbox per project and for everything; rename, recolor, and reorder projects and accounts; account pictures.
+- ✅ Generic IMAP/SMTP with server auto-detection; Gmail, Zoho and others by app password; Sign in with Microsoft (OAuth 2.0 + PKCE); Resend.
+- ✅ Conversations, inbox tabs, inline PDF & image attachment previews, drafts, rich editor, undo send.
+- ✅ **Signature Studio** (Card Builder, Visual, and HTML modes) with per-email-address assignment.
+- ✅ **Reply templates** (canned replies) insertable from the composer.
+- ✅ **Contacts** per project with **CSV and vCard (`.vcf`)** import and export.
+- ✅ Safe **Bulk Mail Merge**: personalized one-to-one emails queued through the Outbox at a controlled pace.
+- ✅ **Meeting invitations (`.ics`)**: view event details and accept, decline, or respond tentative.
+- ✅ **Mail rules**: sort incoming mail by sender, recipient, or subject, plus per-sender spam and tab overrides.
+- ✅ Spell checking while typing (Arabic and English), printing a message (or Save as PDF), one-click unsubscribe from newsletters.
+- ✅ Encrypted local storage (`AES-256-GCM`) with OS-protected key; body-cache retention and "Free up space".
+- ✅ Portable **encrypted backup and restore** (`scrypt` + AES-256-GCM) with your own passphrase.
 - ✅ IMAP IDLE on the inbox; older mail and server search on demand.
-- ✅ Search on the device (Arabic-aware) and on the server.
-- ✅ Arabic and English, RTL, light and dark themes.
+- ✅ Encrypted **SQLite FTS5** Arabic-aware search on the device, progressive header hydration for fast startup, and on-demand server search.
+- ✅ Arabic and English, full RTL layout, light and dark themes with native Windows titlebar sync.
 
 **Reliability and everyday tools**
 - ✅ Durable outbox with retries; **send later**.
 - ✅ **Follow-up reminders** (no reply after N days) and **snooze**, with a Reminders page.
-- ✅ Notifications: important-only, quiet hours, per-project mute, taskbar badge, tray.
-- ✅ Spam / suspicious / verified-sender badges; "not spam" and "always in this tab" rules per sender.
-- ✅ Signed automatic updates; Windows installer, portable and Microsoft Store; Linux AppImage and deb; macOS dmg.
-- ✅ Large mailboxes measured (`scripts/bench-mailbox.cjs`): 100k messages, every view under about 35 ms.
+- ✅ Notifications: Primary-only default, important-only mode, quiet hours, per-project mute, taskbar badge, tray.
+- ✅ Spam / suspicious / verified-sender badges; safe in-app link confirmation modal; remote image blocking with per-sender trust.
+- ✅ Signed automatic updates (Ed25519 + SHA-256); Windows NSIS installer and Microsoft Store `.appx`; Linux AppImage and `.deb`.
+- ✅ Large mailboxes benchmarked (`scripts/bench-mailbox.cjs`): 100k messages, every view under ~35 ms.
 
-**Assistant**
-- ✅ Translate, summarize, suggest a reply, improve a draft, flag important mail, through the reader's own Claude Code or Codex.
-- ✅ Nothing sent without the reader; activity log.
+**Assistant and local automation**
+- ✅ Translate, summarize, suggest a reply, improve a draft, flag important mail — via **Claude Code**, **Codex**, **Gemini**, **OpenAI**, or local **Ollama**.
+- ✅ **Local permissioned MCP server** (`127.0.0.1`, Bearer token) for AI agents to search mail and create drafts (never sends); every action audited.
+- ✅ Nothing sent without explicit human approval; encrypted activity log.
 
 ## Next
 
-1. ⬜ **Decide the shell:** a small Tauri + Node-sidecar prototype to measure the real download size and check rendering, then move or stay. See [Architecture](docs/ARCHITECTURE.md#under-consideration-a-smaller-shell-tauri).
-2. ⬜ **macOS signing and notarization** (the build supports it once the Apple certificates are added).
-3. 🔶 **Rules:** today per sender (spam verdict, inbox tab). Next: conditions → move, label, mark read, forward.
-4. ⬜ **Templates** (canned replies), insertable from the composer.
-5. ⬜ **Meeting invitations (.ics):** show the invitation, accept or decline.
-6. ⬜ **Code signing** for the installer from the website and GitHub (Azure Artifact Signing), so SmartScreen stops warning. The Store copy is already trusted.
-7. 🔶 **Gmail inbox tabs:** built, not yet tried on a real Gmail account.
-8. ⬜ **Import / export and backup** of settings, accounts (without passwords) and local mail.
-9. ⬜ **Gmail and Zoho sign-in with OAuth** instead of app passwords.
-10. 🔶 **Assistant:** detect tasks and dates in mail; suggest follow-ups automatically.
-11. ⬜ **Local MCP server** with explicit read / draft / send permissions for agents.
+1. ⬜ **macOS Tauri build, signing, and notarization** (once Apple developer certificates are configured).
+2. ⬜ **Code signing** for the direct-download Windows installer (Azure Artifact Signing), so SmartScreen stops warning. The Microsoft Store package is already trusted.
+3. ⬜ **Gmail and Zoho sign-in with OAuth 2.0** instead of app passwords.
+4. 🔶 **Gmail inbox tabs:** implemented, needs broader real-world validation across Gmail accounts.
+5. 🔶 **Assistant:** detect tasks and dates in mail; suggest follow-ups automatically.
+6. ⬜ **Gradual Rust migration:** move performance-sensitive mail core pieces from the Node.js sidecar into Rust over time to shrink the bundle even further.
 
 ## Later
 

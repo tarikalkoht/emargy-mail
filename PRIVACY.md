@@ -1,6 +1,6 @@
 # Emargy Mail privacy policy
 
-Last updated: November 21, 2026
+Last updated: December 18, 2026
 
 Emargy Mail is a desktop email app made by Emargy LLC (Sheridan, Wyoming, United States). This policy explains what the app does with your information.
 
@@ -8,9 +8,9 @@ Emargy Mail is a desktop email app made by Emargy LLC (Sheridan, Wyoming, United
 
 ## What stays on your computer
 
-- **Your mail.** The app downloads your messages, folders, contacts and attachments from your email provider. It stores them in a local database on your computer so you can read them offline.
-- **Passwords and sign-in tokens.** These are encrypted with AES-256-GCM. The encryption key is protected by Windows, so only your Windows account can open it.
-- **Settings.** Your signatures, projects and preferences stay on your computer.
+- **Your mail and contacts.** The app downloads your messages, folders, contacts and attachments from your email provider. It stores them in an encrypted local database on your computer so you can read them offline.
+- **Passwords, API keys and sign-in tokens.** These are encrypted with AES-256-GCM. The encryption key is protected by your operating system (Windows DPAPI or your Linux keyring), so only your OS user account can open it.
+- **Settings and backups.** Your signatures, templates, mail rules, projects and preferences stay on your computer. Optional backups are encrypted locally with a passphrase you choose (`scrypt` + AES-256-GCM) and saved wherever you choose.
 
 The app has no Emargy account and no Emargy server. Emargy LLC cannot see your data.
 
@@ -18,24 +18,30 @@ The app has no Emargy account and no Emargy server. Emargy LLC cannot see your d
 
 The app connects only to these services, and only to do what you asked:
 
-- **Your email providers.** The app connects to the mail servers you set up (IMAP to read and SMTP to send), using encrypted connections. Examples are Gmail, Outlook.com or Microsoft 365, or your own hosting.
+- **Your email providers.** The app connects to the mail servers you set up (IMAP to read and SMTP to send, or the Resend API if you add a Resend account), using encrypted connections. Examples are Gmail, Outlook.com or Microsoft 365, Zoho, or your own hosting.
 - **Microsoft sign-in.** This is used only when you add an Outlook, Hotmail, Live or Microsoft 365 account with "Sign in with Microsoft". You sign in on Microsoft's own page in your browser. The app receives a token that it uses for mail access only.
 - **DNS lookups.** When you add an account, the app looks up public DNS records to find your mail servers. When it checks a sender's DKIM signature, it looks up that domain's public key.
 - **Newsletter senders, when you press Unsubscribe.** The app sends the unsubscribe request the newsletter asked for: a one-click request to the sender's own web address, a short email to its unsubscribe address, or its page opened in your browser. Nothing happens until you press the button and confirm.
 - **Spelling dictionaries (Linux only).** On Windows and macOS the app uses the spell checker built into the system. On Linux, the spell checker may download its English and Arabic dictionaries once from Google's dictionary servers; no text you type is sent.
 - **GitHub.** The copy downloaded from our website checks GitHub Releases for a signed update. The Microsoft Store copy does not do this; the Store updates it.
 
-## The assistant (optional)
+## The assistant and local MCP server (optional)
 
-The assistant can translate, summarize or draft replies, and can flag important mail. It is off until you use it. It works only through the Claude or ChatGPT (Codex) program that you installed yourself and signed in to with your own subscription.
+The assistant can translate, summarize, improve or draft replies, and flag important mail. It is off until you configure and use it. You choose the provider:
 
-- Text is sent only when you press an assistant button.
-- If you turn on important-mail alerts, the app sends the sender, subject and a short preview of recent messages.
-- That text goes to Anthropic (Claude) or OpenAI (ChatGPT), under your own account and their privacy terms. Emargy LLC never receives it.
+- **Claude Code or Codex CLI** installed on your computer under your own subscription.
+- **Google Gemini or OpenAI API** using your own API key.
+- **Local Ollama** running on your own computer (no text leaves your device).
 
-## Images and tracking
+For cloud providers:
+- Text is sent only when you press an assistant button (or, if you turn on important-mail alerts, the sender, subject and a short preview of recent messages).
+- That text goes directly to the provider you chose under your own account and their privacy terms. Emargy LLC never receives it.
 
-Remote images in emails are blocked by default. This stops senders from knowing when you open a message. You can load them for a message you trust.
+The optional **local MCP server** binds strictly to `127.0.0.1` (your computer only) and requires a local Bearer token. It allows AI agents you authorize on your computer to search mail and create drafts; it can never send email, and every call is recorded in your local Activity log.
+
+## Images, links and tracking
+
+Remote images in emails are blocked by default. This stops senders from knowing when you open a message. You can load them for a message or sender you trust. Links inside messages open only after you confirm them.
 
 The app contains no analytics, no advertising and no tracking.
 
