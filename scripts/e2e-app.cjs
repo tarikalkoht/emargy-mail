@@ -279,6 +279,12 @@ async function main() {
       const suggested = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win-save-dialog.ps1'), '-ProcessId', String(tauri.child.pid), '-Folder', folder], { encoding: 'utf8', timeout: 40000 }).trim();
       await page.locator('.toast', { hasText: 'Message saved' }).waitFor();
       const files = fs.readdirSync(folder);
+      if (!files.length && process.env.GITHUB_ACTIONS) {
+        for (const place of ['Documents', 'Desktop', 'Downloads', '.']) {
+          const dir = path.join(os.homedir(), place);
+          for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (/عرض سعر|\.eml$/.test(name)) console.log(`  saved elsewhere: ${path.join(dir, name)}`);
+        }
+      }
       if (files.length !== 1 || !/^\d{4}-\d{2}-\d{2} .*عرض سعر[^.]*\.eml$/.test(files[0])) throw new Error(`Expected one .eml file, found: ${JSON.stringify(files)}. Suggested name: ${suggested}`);
       const target = path.join(folder, files[0]);
       const saved = fs.readFileSync(target, 'utf8');
