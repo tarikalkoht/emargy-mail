@@ -438,6 +438,30 @@ describe('encrypted storage, sync and outbox against local mail servers', () => 
     expect(event).toBeTruthy();
   });
 
+  it('notices mail that arrived while another folder was open', async () => {
+    const accountId = db.listAccounts()[0].id;
+    await new Promise((resolve) => setTimeout(resolve, 1000)); // no sync left over from the test before
+    const before = events.filter((e) => e.channel === 'mail:changed').length;
+    await sync.workers.get(accountId).run(async (connection) => {
+      const lock = await connection.getMailboxLock(db.listFolders(accountId).find((f) => f.role === 'sent').path);
+      try {
+        const client = new ImapFlow({ host: '127.0.0.1', port: servers.imapPort, secure: false, auth: { user: servers.user, pass: servers.password }, logger: false });
+        await client.connect();
+        await client.append('INBOX', rawMessage({ from: 'boss@acme.test', to: servers.user, subject: 'Arrives while busy', body: 'Hello', id: 'm-busy-1' }));
+        await client.logout();
+      } finally {
+        lock.release();
+      }
+    });
+    const event = await waitFor(() => events.filter((e) => e.channel === 'mail:changed').slice(before).find((e) => e.payload.newInbox.some((m) => m.subject === 'Arrives while busy')));
+    expect(event).toBeTruthy();
+    // One look is enough: it must not keep syncing afterwards.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const settled = events.filter((e) => e.channel === 'mail:changed').length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(events.filter((e) => e.channel === 'mail:changed')).toHaveLength(settled);
+  });
+
   it('finds Arabic mail however the words were spelled', async () => {
     const client = new ImapFlow({ host: '127.0.0.1', port: servers.imapPort, secure: false, auth: { user: servers.user, pass: servers.password }, logger: false });
     await client.connect();

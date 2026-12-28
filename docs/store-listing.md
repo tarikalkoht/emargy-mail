@@ -46,6 +46,7 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 **What's new in this version (0.16.0):**
 
 • Download a message: save any email to your PC as a standard .eml file, with its attachments. Use the button on the message, or right-click it in the list.
+• New mail shows at once, even when it arrives while the app is working in another folder.
 • Dragging messages onto folders is more dependable.
 • Safer files: attachments and messages you save are marked as coming from the internet, so Windows checks them before opening.
 • Safer window: a link or file dropped on the app can no longer replace it.
@@ -111,6 +112,7 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 **ما الجديد (0.16.0):**
 
 • تحميل الرسالة: احفظ أي رسالة على جهازك كملف ‎.eml قياسي مع مرفقاتها، من زر التحميل على الرسالة أو بالزر الأيمن في القائمة.
+• البريد الجديد يظهر فوراً، حتى لو وصل والتطبيق يعمل في مجلد آخر.
 • سحب الرسائل إلى المجلدات أصبح أكثر ثباتاً.
 • ملفات أكثر أماناً: المرفقات والرسائل التي تحفظها تُعلَّم بأنها من الإنترنت، فيفحصها ويندوز قبل فتحها.
 • نافذة أكثر أماناً: إفلات رابط أو ملف على التطبيق لم يعد يستبدل محتواه.

@@ -111,7 +111,19 @@ class AccountWorker {
   async watchInbox() {
     const client = this.client;
     if (!client?.usable || this.stopped || client.mailbox?.path?.toUpperCase() === 'INBOX') return;
-    await client.mailboxOpen('INBOX').catch(() => {});
+    await this.openInbox(client);
+  }
+
+  /**
+   * Selecting the inbox announces nothing about mail that arrived while another folder was open,
+   * so compare the server's next UID with the last one seen here and fetch what was missed.
+   */
+  async openInbox(client) {
+    const mailbox = await client.mailboxOpen('INBOX').catch(() => null);
+    const next = Number(mailbox?.uidNext) || 0;
+    if (!next) return;
+    if (this.inboxNextUid && next > this.inboxNextUid) this.scheduleSync(['inbox']);
+    this.inboxNextUid = next;
   }
 
   async ensureConnected() {
@@ -207,7 +219,7 @@ class AccountWorker {
         if (folder) added = added.concat(await this.syncFolder(client, folder, account));
       }
       await this.prefetchBodies(client);
-      await client.mailboxOpen('INBOX').catch(() => {});
+      await this.openInbox(client);
       const wasInitial = !this.initialSyncDone;
       this.initialSyncDone = true;
       this.setStatus('idle');
@@ -323,6 +335,7 @@ class AccountWorker {
       const added = this.db.insertMessages(folder, fetched);
       if (!folder.last_uid && fetched.length) this.db.setFolderFloor(folder.id, Math.min(...fetched.map((m) => m.uid)));
       const lastUid = Math.max(folder.last_uid, ...fetched.map((m) => m.uid));
+      if (folder.role === 'inbox') this.inboxNextUid = Math.max(this.inboxNextUid || 0, lastUid + 1);
 
       // Refresh read/flag state and remove messages deleted elsewhere, within a bounded window.
       const localUids = this.db.db.prepare('SELECT uid FROM messages WHERE folder_id = ? ORDER BY uid DESC LIMIT ?').all(folder.id, RECONCILE_WINDOW);
