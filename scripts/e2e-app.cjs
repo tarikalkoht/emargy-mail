@@ -29,7 +29,8 @@ function freePort() {
 /** Start the packaged Tauri app and attach to its WebView2 window. */
 async function launchTauri(dataDir) {
   const exe = path.resolve(process.env.EMARGY_EXE || 'src-tauri/target/release/emargy-mail.exe');
-  const port = await freePort();
+  // Elevated runs (GitHub's machines) set the port by machine policy instead; see build.yml.
+  const port = Number(process.env.EMARGY_DEBUG_PORT) || await freePort();
   const child = spawn(exe, [], {
     stdio: ['ignore', 'inherit', 'inherit'],
     env: {

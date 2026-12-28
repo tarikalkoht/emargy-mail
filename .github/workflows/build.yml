@@ -54,7 +54,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -68,12 +69,33 @@ jobs:
         shell: bash
         run: npx tauri build --bundles nsis && node scripts/build-store-appx.cjs
 
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            !src-tauri/target/release/bundle
+            !src-tauri/target/release/appx-stage
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # Everything on this runner is elevated, and WebView2 then ignores the environment variable
+      # that opens its debugging port; it still honours this machine-wide policy.
+      # https://github.com/MicrosoftEdge/WebView2Feedback/issues/5640
+      - name: Let the test reach WebView2
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'emargy-mail.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
+
       # The built app against a local demo mail server: setup, sync, search, spam, download,
       # sending, Arabic, dark mode, and a check that the database holds nothing readable.
       - name: End-to-end test
         shell: bash
         env:
           EMARGY_SHELL: tauri
+          EMARGY_DEBUG_PORT: '9333'
           EMARGY_EXE: src-tauri/target/release/emargy-mail.exe
           EMARGY_UPDATE_URL: http://127.0.0.1:9
         run: node scripts/e2e-app.cjs e2e-shots
@@ -102,7 +124,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -115,6 +138,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libdbus-1-dev xvfb gnome-keyring dbus-x11
       - run: npm ci
       - run: npx tauri build --bundles appimage,deb
+
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            !src-tauri/target/release/bundle
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       # WebKitGTK cannot be driven like WebView2, so this only proves that the installed package
       # starts, unlocks its key from the keyring and creates its encrypted database.
