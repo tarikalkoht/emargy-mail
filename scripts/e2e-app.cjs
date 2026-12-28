@@ -497,6 +497,8 @@ async function main() {
       step('suggested reply placed in the reply editor, above the quote');
     }
 
+    // Windows locks parts of an open database. Stopped abruptly, the app leaves its write-ahead log behind, so that is checked too.
+    if (tauri) await tauri.stop();
     const files = fs.readdirSync(dataDir).filter((f) => /emargy\.db/.test(f)).map((f) => fs.readFileSync(path.join(dataDir, f)).toString('latin1')).join('');
     const leaks = ['Black Friday', 'alnoor', DEMO_USER, DEMO_PASSWORD, 'Sami Haddad', 'INV-2026-118'].filter((s) => files.includes(s));
     if (leaks.length) throw new Error(`Plaintext found in database: ${leaks.join(', ')}`);
