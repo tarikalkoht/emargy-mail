@@ -172,7 +172,7 @@ function init(opts) {
     isPackaged: Boolean(config.isPackaged),
     portable: Boolean(config.portable),
     store: Boolean(config.store),
-    relaunchExe: config.exePath || null,
+    onInstall: (installer) => hostAction('installUpdate', { installer }),
     emit: (status) => { emitEvent('update:status', status); notifyUpdate(status); },
     onQuit: () => hostAction('quit', {}),
   });

@@ -102,10 +102,10 @@ async function downloadVerified(url, manifest, destination) {
 class Updater {
   constructor({
     currentVersion, isPackaged, portable, store = false, baseUrl = process.env.EMARGY_UPDATE_URL, publicKey = PUBLIC_KEY,
-    platform = process.platform, appImage = process.env.APPIMAGE, relaunchExe = null, emit = () => {}, onQuit = () => {}, launch = launchDetached,
+    platform = process.platform, appImage = process.env.APPIMAGE, onInstall = null, emit = () => {}, onQuit = () => {}, launch = launchDetached,
   }) {
     this.launch = launch;
-    this.relaunchExe = relaunchExe;
+    this.onInstall = onInstall;
     this.publicKey = publicKey;
     this.currentVersion = currentVersion;
     this.platform = platform;
@@ -188,23 +188,11 @@ class Updater {
       fs.chmodSync(this.installer, 0o755);
       fs.renameSync(this.installer, this.appImage);
       this.launch(this.appImage, []);
-    } else if (this.platform === 'win32' && this.relaunchExe) {
-      // Wait for Emargy Mail & its Node sidecar to release file locks, run silent NSIS, then relaunch.
-      const esc = (s) => String(s).replace(/'/g, "''");
-      const helper = path.join(path.dirname(this.installer), 'apply-update.ps1');
-      const script = [
-        '$deadline = (Get-Date).AddSeconds(20)',
-        'while ((Get-Date) -lt $deadline) {',
-        '  $running = Get-Process -Name "emargy-mail","emargy-node" -ErrorAction SilentlyContinue',
-        '  if (-not $running) { break }',
-        '  Start-Sleep -Milliseconds 250',
-        '}',
-        `Start-Process -FilePath '${esc(this.installer)}' -ArgumentList '/S' -Wait`,
-        `if (Test-Path '${esc(this.relaunchExe)}') { Start-Process -FilePath '${esc(this.relaunchExe)}' }`,
-        `Remove-Item -LiteralPath '${esc(helper)}' -Force -ErrorAction SilentlyContinue`,
-      ].join('\r\n');
-      fs.writeFileSync(helper, script, 'utf8');
-      this.launch('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helper]);
+    } else if (this.platform === 'win32' && this.onInstall) {
+      // The desktop shell stops this mail engine first, then runs the installer, which opens the
+      // new version. Started from here, the installer could still find our own files in use.
+      this.onInstall(this.installer);
+      return { ok: true };
     } else {
       // Silent install over the current one, then start the new version.
       this.launch(this.installer, ['/S', '--force-run']);

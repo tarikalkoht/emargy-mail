@@ -2,7 +2,7 @@
 
 ✅ done · 🔶 partly done · ⬜ not started
 
-## Done (up to 0.16.0)
+## Done (up to 0.16.1)
 
 **Foundation and desktop app**
 - ✅ **Tauri 2 desktop shell** with Node.js sidecar (~70% smaller download, fast async startup, seamless automatic vault migration from v0.12 Electron).

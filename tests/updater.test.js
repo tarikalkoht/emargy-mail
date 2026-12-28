@@ -96,6 +96,23 @@ describe('signed updates', () => {
     expect(() => u.install()).toThrow();
   });
 
+  it('hands a verified Windows installer to the desktop shell instead of starting it itself', async () => {
+    publish(manifestFor(installer), installer);
+    const handed = [];
+    const launched = [];
+    const u = updater({ onInstall: (file) => handed.push(file), launch: (file) => launched.push(file), onQuit: () => launched.push('quit') });
+    expect(() => u.install()).toThrow(/No verified update/);
+    await u.check();
+    expect(u.install()).toEqual({ ok: true });
+    expect(handed).toEqual([u.installer]);
+    expect(launched).toEqual([]);
+
+    fs.appendFileSync(u.installer, 'evil');
+    expect(() => u.install()).toThrow(/changed on disk/);
+    expect(handed).toHaveLength(1);
+    fs.rmSync(path.dirname(u.installer), { recursive: true, force: true });
+  });
+
   it('replaces a Linux AppImage in place from its own signed manifest', async () => {
     const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'emargy-appimage-'));
     const appImage = path.join(dir, 'Emargy-Mail.AppImage');

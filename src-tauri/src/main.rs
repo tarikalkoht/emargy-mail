@@ -52,6 +52,30 @@ impl AppState {
 }
 
 pub fn request_clean_quit(app: AppHandle) {
+    stop_then(app, |app| app.exit(0));
+}
+
+/// Quits, then lets the verified installer replace this copy and open the new version.
+/// The mail engine is stopped first, so none of the installed files are in use.
+pub fn request_update(app: AppHandle, installer: PathBuf) {
+    stop_then(app, move |app| match update_command(&installer).spawn() {
+        Ok(_) => app.exit(0),
+        // Never leave the reader with a closed app: open this version again.
+        Err(error) => {
+            eprintln!("Could not start the update: {error}");
+            app.request_restart();
+        }
+    });
+}
+
+/// `/S` installs silently over the current copy; `/R` opens the app when it is done.
+fn update_command(installer: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new(installer);
+    command.args(["/S", "/R"]);
+    command
+}
+
+fn stop_then(app: AppHandle, finish: impl FnOnce(AppHandle) + Send + 'static) {
     if let Some(flag) = app.try_state::<QuittingFlag>() {
         if flag.0.swap(true, Ordering::SeqCst) {
             return;
@@ -67,7 +91,7 @@ pub fn request_clean_quit(app: AppHandle) {
         if let Some(sidecar) = sc {
             sidecar.shutdown().await;
         }
-        app.exit(0);
+        finish(app);
     });
 }
 

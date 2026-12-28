@@ -234,6 +234,11 @@ fn handle_host_action(app: &AppHandle, action: &str, payload: Value) {
         "quit" => {
             crate::request_clean_quit(app.clone());
         }
+        "installUpdate" => {
+            if let Some(installer) = payload.get("installer").and_then(|v| v.as_str()) {
+                crate::request_update(app.clone(), PathBuf::from(installer));
+            }
+        }
         _ => {}
     }
 }
