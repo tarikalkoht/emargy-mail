@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, AlertTriangle, Archive, ArrowLeft, Bell, BellRing, Check, Copy, CornerUpLeft, Flag, FolderInput, Forward, Inbox, ListChecks, LoaderCircle, Mail, MailOpen, ReplyAll,
+  AlarmClock, AlertTriangle, Archive, ArrowLeft, Bell, BellRing, Check, Copy, CornerUpLeft, Download, Flag, FolderInput, Forward, Inbox, ListChecks, LoaderCircle, Mail, MailOpen, ReplyAll,
   ShieldAlert, ShieldCheck, Tag, Trash2, Users,
 } from 'lucide-react';
 import logoUrl from './assets/logo.png';
@@ -405,6 +405,15 @@ export default function App() {
     await actOnRows('move', rowIds, folderId);
   };
 
+  /** Save the original message, attachments included, as an .eml file. */
+  const saveMessage = async (messageId) => {
+    try {
+      if (await api.saveMessage({ messageId })) showToast(t('messageSaved'));
+    } catch (error) {
+      showToast(errorText(error), 'error');
+    }
+  };
+
   /** Right-click on a conversation in the list. */
   const rowMenuItems = (message) => {
     const rows = selection.has(message.id) ? [...selection] : [message.id];
@@ -442,6 +451,7 @@ export default function App() {
       { label: t('archive'), icon: Archive, hint: 'E', onClick: act('archive') },
       { label: t('delete'), icon: Trash2, hint: 'Del', danger: true, onClick: act('trash') },
       { separator: true },
+      !many && { label: t('saveMessage'), icon: Download, onClick: () => saveMessage(message.id) },
       { label: selection.has(message.id) ? t('deselect') : t('select'), icon: ListChecks, onClick: () => toggleSelect(message.id) },
       !many && message.fromAddress && { label: t('copySender'), icon: Copy, onClick: () => api.copyText(message.fromAddress).then(() => showToast(t('copied'))) },
     ];
@@ -680,6 +690,7 @@ export default function App() {
                 folders={state.folders}
                 state={state}
                 onAction={threadAction}
+                onSave={saveMessage}
                 onState={(next) => next && setState(next)}
                 onSnooze={(message) => setSnoozing({ id: message.id, threadKey: message.threadKey })}
                 onRemind={remindIfNoReply}

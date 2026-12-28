@@ -73,7 +73,7 @@ const ACTION_KEYS = {
   'message.send_retry_scheduled': 'act_retry', 'message.send_undone': 'act_undone', 'message.deleted': 'act_deleted', 'message.archived': 'act_archived',
   'account.created': 'act_account_added', 'account.deleted': 'act_account_deleted', 'account.updated': 'act_account_updated',
   'project.created': 'act_project_added', 'project.deleted': 'act_project_deleted', 'images.sender_trusted': 'act_images_trusted',
-  'attachment.saved': 'act_attachment_saved', 'storage.migrated_from_prototype': 'act_migrated', 'outbox.removed': 'act_outbox_removed',
+  'attachment.saved': 'act_attachment_saved', 'message.saved': 'act_message_saved', 'storage.migrated_from_prototype': 'act_migrated', 'outbox.removed': 'act_outbox_removed',
 };
 
 export function ActivityPage({ t, language, state }) {

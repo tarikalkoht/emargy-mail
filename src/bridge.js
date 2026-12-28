@@ -142,6 +142,7 @@ if (typeof window !== 'undefined' && !window.emargy && window.__TAURI_INTERNALS_
     removeOutbox: call('outbox:remove'),
     listAudit: call('audit:list'),
     saveAttachment: call('attachment:save'),
+    saveMessage: call('message:save'),
     previewAttachment: call('attachment:preview'),
     pickFiles: call('compose:pickFiles'),
     pickImage: call('compose:pickImage'),

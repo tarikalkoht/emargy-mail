@@ -513,6 +513,15 @@ function registerHandlers() {
     return result.filePath;
   });
 
+  handle('message:save', async ({ messageId }) => {
+    const file = await api.messageFile(messageId);
+    const result = await dialog.showSaveDialog(mainWindow, { defaultPath: file.filename, filters: [{ name: 'Email', extensions: ['eml'] }] });
+    if (result.canceled || !result.filePath) return null;
+    fs.writeFileSync(result.filePath, file.content);
+    db.audit('message.saved', { messageId, filename: file.filename });
+    return result.filePath;
+  });
+
   handle('compose:pickFiles', async () => {
     const result = await dialog.showOpenDialog(mainWindow, { properties: ['openFile', 'multiSelections'] });
     if (result.canceled) return [];

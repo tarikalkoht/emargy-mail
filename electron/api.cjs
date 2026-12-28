@@ -177,6 +177,23 @@ async function testImapLogin(account) {
 
 const { verifiedDkimDomains } = require('./dkim.cjs');
 
+/**
+ * A safe Windows/Linux file name from the subject, which the sender controls: no path or
+ * reserved characters, no invisible or direction-changing marks that could disguise the name.
+ */
+function messageFileName({ subject, dateValue }) {
+  const clean = Array.from(String(subject || '')
+    .replace(/[\p{C}\u2028\u2029]/gu, ' ')
+    .replace(/[<>:"/\\|?*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()).slice(0, 100).join('').replace(/^[. ]+|[. ]+$/g, '') || 'message';
+  const at = new Date(Number(dateValue));
+  const day = Number(dateValue) > 0 && !Number.isNaN(at.getTime())
+    ? `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')} ` : '';
+  // The leading date (or underscore) also keeps reserved device names such as CON or NUL out.
+  return `${day || '_'}${clean}.eml`;
+}
+
 function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.fetch }) {
   const settings = () => {
     const saved = db.getSetting('preferences', {});
@@ -714,6 +731,15 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
       let raw = db.getRaw(message.id);
       if (!raw) raw = await sync.worker(message.accountId).fetchRaw(message);
       return extractAttachment(raw, Number(index));
+    },
+
+    /** The message exactly as it was received (headers and attachments included), to save as an .eml file. */
+    async messageFile(messageId) {
+      const message = db.getMessage(text(messageId, 200));
+      let raw = db.getRaw(message.id);
+      if (!raw) raw = await sync.worker(message.accountId).fetchRaw(message);
+      if (!raw?.length) throw new Error('The message could not be downloaded.');
+      return { filename: messageFileName(message), content: Buffer.from(raw) };
     },
 
     /** Inline preview for safe attachment types (PNG/JPG/GIF/WebP/PDF, max 15 MB). */

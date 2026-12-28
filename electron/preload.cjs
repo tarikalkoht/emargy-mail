@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('emargy', {
   removeOutbox: invoke('outbox:remove'),
   listAudit: invoke('audit:list'),
   saveAttachment: invoke('attachment:save'),
+  saveMessage: invoke('message:save'),
   previewAttachment: invoke('attachment:preview'),
   pickFiles: invoke('compose:pickFiles'),
   pickImage: invoke('compose:pickImage'),

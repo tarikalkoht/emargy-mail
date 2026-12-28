@@ -331,6 +331,14 @@ async function dispatch(channel, args = []) {
       const file = await api.attachment(args[0]?.messageId, args[0]?.index);
       return { filename: path.basename(file.filename), contentBase64: file.content.toString('base64') };
     }
+    case 'message:fetchFile': {
+      const file = await api.messageFile(args[0]?.messageId);
+      return { filename: file.filename, contentBase64: file.content.toString('base64') };
+    }
+    case 'message:audited': {
+      db.audit('message.saved', { messageId: args[0]?.messageId, filename: args[0]?.filename });
+      return true;
+    }
     case 'attachment:audited': {
       db.audit('attachment.saved', { messageId: args[0]?.messageId, filename: args[0]?.filename });
       return true;

@@ -176,7 +176,7 @@ function AttachmentPreviewModal({ preview, loading, t, onClose, onSave }) {
   );
 }
 
-function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onUnsubscribe, onRespondInvite, onPreviewAttachment, onOpenLink }) {
+function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onTrustSender, onReply, onTranslate, onMoveToJunk, onNotSpam, onPrint, onSave, onUnsubscribe, onRespondInvite, onPreviewAttachment, onOpenLink }) {
   const [showOnce, setShowOnce] = useState(false);
   const [details, setDetails] = useState(false);
   const content = message.content;
@@ -222,6 +222,7 @@ function ThreadMessage({ message, pictures, t, language, expanded, onToggle, onT
           )}
         </div>
         <time className="message-time" title={formatFullDate(content.date, language)}>{formatListDate(content.date, language)}</time>
+        <button className="icon-button quiet" onClick={() => onSave(message)} title={t('saveMessage')} aria-label={t('saveMessage')}><Download size={16} /></button>
         <button className="icon-button quiet" onClick={() => onPrint(message)} title={t('print')} aria-label={t('print')}><Printer size={16} /></button>
         <button className="icon-button quiet" onClick={() => onTranslate(message)} title={t('aiTranslate')} aria-label={t('aiTranslate')}><Languages size={16} /></button>
         <button className="icon-button quiet" onClick={() => onReply('reply', message)} title={t('reply')} aria-label={t('reply')}><Reply size={16} /></button>
@@ -330,7 +331,7 @@ Subject: ${c.subject || ''}
 ${c.text || ''}`;
 }
 
-export default function ThreadView({ t, language, thread, loading, project, account, folders, state, onState, onAction, onSnooze, onRemind, onReply, onTrustSender, onToast, composer, empty }) {
+export default function ThreadView({ t, language, thread, loading, project, account, folders, state, onState, onAction, onSave, onSnooze, onRemind, onReply, onTrustSender, onToast, composer, empty }) {
   const [expanded, setExpanded] = useState(new Set());
   const [moveAt, setMoveAt] = useState(null);
   const [aiOpen, setAiOpen] = useState(false);
@@ -496,6 +497,7 @@ export default function ThreadView({ t, language, thread, loading, project, acco
               onReply={onReply}
               onTranslate={(m) => translate(m)}
               onPrint={printMessage}
+              onSave={(m) => onSave(m.id)}
               onUnsubscribe={setUnsubscribing}
               onPreviewAttachment={async (messageId, attachment) => {
                 setPreviewState({ messageId, index: attachment.index, loading: true, data: null });

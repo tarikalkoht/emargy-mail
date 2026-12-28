@@ -147,6 +147,48 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// Fetch a file from the mail engine, ask the reader where to put it, write it there, and log it.
+/// Returns the chosen path, or null when the dialog was cancelled.
+async fn save_fetched_file(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    args: Vec<Value>,
+    fetch_channel: &str,
+    audit_channel: &str,
+    fallback_name: &str,
+    filter: Option<(&str, &[&str])>,
+) -> Result<Value, String> {
+    let sc = state.sidecar().await?;
+    let message_id = args
+        .first()
+        .and_then(|v| v.get("messageId"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let fetched = sc.call(fetch_channel, args).await?;
+    let filename = fetched
+        .get("filename")
+        .and_then(|v| v.as_str())
+        .unwrap_or(fallback_name)
+        .to_string();
+    let b64 = fetched
+        .get("contentBase64")
+        .and_then(|v| v.as_str())
+        .ok_or("The mail engine returned no file.")?;
+    let bytes = B64.decode(b64).map_err(|e| e.to_string())?;
+    let mut dialog = app.dialog().file().set_file_name(&filename);
+    if let Some((label, extensions)) = filter {
+        dialog = dialog.add_filter(label, extensions);
+    }
+    let Some(dest) = dialog.blocking_save_file().and_then(|p| p.into_path().ok()) else {
+        return Ok(Value::Null);
+    };
+    fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    let _ = sc
+        .call(audit_channel, vec![json!({ "messageId": message_id, "filename": filename })])
+        .await;
+    Ok(Value::String(dest.to_string_lossy().to_string()))
+}
+
 #[tauri::command]
 async fn rpc(
     app: AppHandle,
@@ -277,36 +319,19 @@ async fn rpc(
             Ok(Value::Array(out))
         }
         "attachment:save" => {
-            let sc = state.sidecar().await?;
-            let fetched = sc.call("attachment:fetch", args.clone()).await?;
-            let filename = fetched
-                .get("filename")
-                .and_then(|v| v.as_str())
-                .unwrap_or("attachment")
-                .to_string();
-            let b64 = fetched
-                .get("contentBase64")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let bytes = B64.decode(b64).map_err(|e| e.to_string())?;
-            let saved = app
-                .dialog()
-                .file()
-                .set_file_name(&filename)
-                .blocking_save_file();
-            let Some(dest) = saved.and_then(|p| p.into_path().ok()) else {
-                return Ok(Value::Null);
-            };
-            fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
-            let msg_id = args
-                .first()
-                .and_then(|v| v.get("messageId"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let _ = sc
-                .call("attachment:audited", vec![json!({ "messageId": msg_id, "filename": filename })])
-                .await;
-            Ok(Value::String(dest.to_string_lossy().to_string()))
+            save_fetched_file(&app, &state, args, "attachment:fetch", "attachment:audited", "attachment", None).await
+        }
+        "message:save" => {
+            save_fetched_file(
+                &app,
+                &state,
+                args,
+                "message:fetchFile",
+                "message:audited",
+                "message.eml",
+                Some(("Email", &["eml"])),
+            )
+            .await
         }
         "contacts:import" => {
             let project_id = args
@@ -496,10 +521,15 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // One window per mailbox store. A run pointed at its own data folder (tests) is a separate
+    // store, so it may run next to the reader's app.
+    if std::env::var_os("EMARGY_DATA_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main_window(app);
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
@@ -563,6 +593,9 @@ fn main() {
             .resizable(true)
             .decorations(true)
             .visible(true)
+            // Without this, WebView2 on Windows swallows drag and drop inside the page (moving
+            // messages to a folder, reordering projects, dropping files on a draft).
+            .disable_drag_drop_handler()
             .on_new_window(move |url, _features| {
                 let raw = url.as_str().to_string();
                 let scheme = url.scheme().to_ascii_lowercase();
