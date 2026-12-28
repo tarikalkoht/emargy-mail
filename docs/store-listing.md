@@ -43,19 +43,13 @@ Works with Gmail (app password), Outlook.com, Hotmail and Microsoft 365 (Sign in
 
 Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**What's new in this version (0.15.0):**
+**What's new in this version (0.16.0):**
 
-• A new, lighter app engine: about 70% smaller to download and much faster to open. Your accounts and mail move over automatically.
-• Contacts for each project: save people from your mail, and import or export CSV and vCard files.
-• Bulk message (mail merge): personal one-to-one emails sent from your Outbox at a safe pace.
-• Signature designer with card layouts, a visual editor and HTML, plus a signature for each email address.
-• Reply templates, and mail rules that sort incoming mail by sender, recipient or subject.
-• Preview PDF and image attachments without leaving the app.
-• Meeting invitations: see the details, then accept, decline or answer maybe.
-• Encrypted backup and restore, protected by your own passphrase.
-• The assistant can also use Gemini or OpenAI with your own key, or a local Ollama model.
-• Optional local MCP server: AI agents on your PC can search your mail and prepare drafts, but can never send.
-• Fixes: links in emails open safely, better image display, a title bar that follows the dark theme, cleaner Arabic layout when writing, and Not Spam / Move to Junk act at once.
+• Download a message: save any email to your PC as a standard .eml file, with its attachments. Use the button on the message, or right-click it in the list.
+• Dragging messages onto folders is more dependable.
+• Safer files: attachments and messages you save are marked as coming from the internet, so Windows checks them before opening.
+• Safer window: a link or file dropped on the app can no longer replace it.
+• Updated mail and security libraries.
 
 **Features (one per line):**
 - Projects that group mailboxes by client or business
@@ -114,19 +108,13 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
 مفتوح المصدر بترخيص AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**ما الجديد (0.15.0):**
+**ما الجديد (0.16.0):**
 
-• محرك جديد أخف للتطبيق: حجم التنزيل أصغر بنحو 70% والفتح أسرع بكثير، وتنتقل حساباتك وبريدك تلقائياً.
-• جهات اتصال لكل مشروع: احفظ الأشخاص من بريدك، واستورد أو صدّر ملفات CSV وvCard.
-• رسائل جماعية (دمج البريد): رسائل شخصية فردية تُرسل من صندوق الصادر بوتيرة آمنة.
-• مصمم توقيعات ببطاقات جاهزة ومحرر مرئي وHTML، وتوقيع لكل عنوان بريد.
-• قوالب للردود، وقواعد تفرز البريد الوارد حسب المرسل أو المستلم أو الموضوع.
-• معاينة مرفقات PDF والصور داخل التطبيق.
-• دعوات الاجتماعات: اعرض التفاصيل ثم اقبل أو اعتذر أو أجب بـ«ربما».
-• نسخ احتياطي واستعادة مشفّران بكلمة مرور تختارها.
-• يمكن للمساعد أيضاً استخدام Gemini أو OpenAI بمفتاحك، أو نموذج Ollama محلي.
-• خادم MCP محلي اختياري: وكلاء الذكاء الاصطناعي على جهازك يبحثون في بريدك ويحضّرون مسودات، دون أن يرسلوا أي رسالة.
-• إصلاحات: الروابط داخل الرسائل تفتح بأمان، عرض أفضل للصور، شريط العنوان يتبع الوضع الداكن، تنسيق عربي أنظف عند الكتابة، و«ليس سبام» و«نقل إلى السبام» يعملان فوراً.
+• تحميل الرسالة: احفظ أي رسالة على جهازك كملف ‎.eml قياسي مع مرفقاتها، من زر التحميل على الرسالة أو بالزر الأيمن في القائمة.
+• سحب الرسائل إلى المجلدات أصبح أكثر ثباتاً.
+• ملفات أكثر أماناً: المرفقات والرسائل التي تحفظها تُعلَّم بأنها من الإنترنت، فيفحصها ويندوز قبل فتحها.
+• نافذة أكثر أماناً: إفلات رابط أو ملف على التطبيق لم يعد يستبدل محتواه.
+• تحديث مكتبات البريد والحماية.
 
 **الميزات:**
 - مشاريع تجمع صناديق البريد حسب العميل أو الشركة

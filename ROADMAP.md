@@ -2,7 +2,7 @@
 
 ✅ done · 🔶 partly done · ⬜ not started
 
-## Done (up to 0.15.0)
+## Done (up to 0.16.0)
 
 **Foundation and desktop app**
 - ✅ **Tauri 2 desktop shell** with Node.js sidecar (~70% smaller download, fast async startup, seamless automatic vault migration from v0.12 Electron).
@@ -15,6 +15,7 @@
 - ✅ Safe **Bulk Mail Merge**: personalized one-to-one emails queued through the Outbox at a controlled pace.
 - ✅ **Meeting invitations (`.ics`)**: view event details and accept, decline, or respond tentative.
 - ✅ **Mail rules**: sort incoming mail by sender, recipient, or subject, plus per-sender spam and tab overrides.
+- ✅ **Download a message** to the computer as a standard `.eml` file, attachments included.
 - ✅ Spell checking while typing (Arabic and English), printing a message (or Save as PDF), one-click unsubscribe from newsletters.
 - ✅ Encrypted local storage (`AES-256-GCM`) with OS-protected key; body-cache retention and "Free up space".
 - ✅ Portable **encrypted backup and restore** (`scrypt` + AES-256-GCM) with your own passphrase.
