@@ -18,6 +18,13 @@ const { appUserModelId } = require('./core.cjs');
 const { createPrinter } = require('./print.cjs');
 const { LocalMcpServer } = require('./mcp.cjs');
 
+/** Save a file that came by email, marked as downloaded from the internet so Windows still checks it. */
+function writeUntrustedFile(file, content) {
+  fs.writeFileSync(file, content);
+  if (process.platform !== 'win32') return;
+  try { fs.writeFileSync(`${file}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* the drive cannot hold the mark */ }
+}
+
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || (!app.isPackaged && !process.env.EMARGY_USE_DIST ? 'http://127.0.0.1:5173' : null);
 const SAFE_EXTERNAL = new Set(['https:', 'http:', 'mailto:']);
 const MAX_PICKED_FILE = 20 * 1024 * 1024;
@@ -508,7 +515,7 @@ function registerHandlers() {
     const file = await api.attachment(messageId, index);
     const result = await dialog.showSaveDialog(mainWindow, { defaultPath: path.basename(file.filename) });
     if (result.canceled || !result.filePath) return null;
-    fs.writeFileSync(result.filePath, file.content);
+    writeUntrustedFile(result.filePath, file.content);
     db.audit('attachment.saved', { messageId, filename: path.basename(file.filename) });
     return result.filePath;
   });
@@ -517,7 +524,7 @@ function registerHandlers() {
     const file = await api.messageFile(messageId);
     const result = await dialog.showSaveDialog(mainWindow, { defaultPath: file.filename, filters: [{ name: 'Email', extensions: ['eml'] }] });
     if (result.canceled || !result.filePath) return null;
-    fs.writeFileSync(result.filePath, file.content);
+    writeUntrustedFile(result.filePath, file.content);
     db.audit('message.saved', { messageId, filename: file.filename });
     return result.filePath;
   });

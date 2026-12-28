@@ -279,6 +279,11 @@ async function main() {
       if (!/^\d{4}-\d{2}-\d{2} .*عرض سعر/.test(suggested) || !/^(From|To|Subject|Message-ID|Received|Date|MIME-Version|Content-Type):/im.test(saved) || !/ahmad@alnoor\.test/.test(saved)) {
         throw new Error(`Saved message is wrong. Suggested name: ${suggested}. File starts: ${saved.slice(0, 200)}`);
       }
+      if (!/ZoneId=3/.test(fs.readFileSync(`${target}:Zone.Identifier`, 'utf8'))) throw new Error('The saved file is not marked as coming from the internet.');
+      const home = page.url();
+      await page.evaluate(() => { window.location.href = 'http://127.0.0.1:9/away'; });
+      await page.waitForTimeout(500);
+      if (page.url() !== home || !(await page.locator('.thread-toolbar').isVisible())) throw new Error(`The window left the app: ${page.url()}`);
       step(`message downloaded as an .eml file ("${suggested}")`);
     }
     await page.locator('.thread-toolbar').getByRole('button', { name: 'Reply', exact: true }).click();

@@ -147,6 +147,35 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// Write a file that came by email and mark it as downloaded from the internet, as browsers and
+/// Outlook do, so SmartScreen and Office's Protected View still check it when it is opened.
+fn write_untrusted_file(dest: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    fs::write(dest, bytes).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        let mut zone = dest.as_os_str().to_os_string();
+        zone.push(":Zone.Identifier");
+        // Some drives (FAT, some network shares) cannot hold the mark; the file is still saved.
+        let _ = fs::write(zone, b"[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    Ok(())
+}
+
+/// The window may only ever show the app itself: a dropped link or file must not replace it.
+/// `about:` and `blob:` are the email, print and PDF preview frames.
+fn is_app_url(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" | "about" | "blob" => true,
+        "http" | "https" => {
+            url.host_str() == Some("tauri.localhost")
+                || (cfg!(debug_assertions)
+                    && url.host_str() == Some("127.0.0.1")
+                    && url.port() == Some(5173))
+        }
+        _ => false,
+    }
+}
+
 /// Fetch a file from the mail engine, ask the reader where to put it, write it there, and log it.
 /// Returns the chosen path, or null when the dialog was cancelled.
 async fn save_fetched_file(
@@ -182,7 +211,7 @@ async fn save_fetched_file(
     let Some(dest) = dialog.blocking_save_file().and_then(|p| p.into_path().ok()) else {
         return Ok(Value::Null);
     };
-    fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    write_untrusted_file(&dest, &bytes)?;
     let _ = sc
         .call(audit_channel, vec![json!({ "messageId": message_id, "filename": filename })])
         .await;
@@ -594,8 +623,9 @@ fn main() {
             .decorations(true)
             .visible(true)
             // Without this, WebView2 on Windows swallows drag and drop inside the page (moving
-            // messages to a folder, reordering projects, dropping files on a draft).
+            // messages to a folder, reordering projects and accounts).
             .disable_drag_drop_handler()
+            .on_navigation(is_app_url)
             .on_new_window(move |url, _features| {
                 let raw = url.as_str().to_string();
                 let scheme = url.scheme().to_ascii_lowercase();
@@ -655,4 +685,21 @@ fn main() {
         .invoke_handler(tauri::generate_handler![rpc])
         .run(tauri::generate_context!())
         .expect("error while running Emargy Mail");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_app_url;
+
+    #[test]
+    fn window_only_shows_the_app() {
+        let ok = |u: &str| is_app_url(&u.parse().unwrap());
+        assert!(ok("http://tauri.localhost/index.html"));
+        assert!(ok("tauri://localhost/index.html"));
+        assert!(ok("about:srcdoc"));
+        assert!(!ok("https://example.com/"));
+        assert!(!ok("https://tauri.localhost.example.com/"));
+        assert!(!ok("file:///C:/Users/x/page.html"));
+        assert!(!ok("data:text/html,hi"));
+    }
 }

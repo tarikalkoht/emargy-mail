@@ -21,3 +21,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>,
 );
+
+// A file or link dropped where nothing accepts it must not open in place of the app.
+for (const type of ['dragover', 'drop']) {
+  window.addEventListener(type, (event) => {
+    const types = [...(event.dataTransfer?.types || [])];
+    const editable = event.target?.closest?.('input, textarea, [contenteditable="true"]');
+    if (event.defaultPrevented || !(types.includes('Files') || (types.includes('text/uri-list') && !editable))) return;
+    event.preventDefault();
+    if (type === 'dragover') event.dataTransfer.dropEffect = 'none';
+  });
+}
