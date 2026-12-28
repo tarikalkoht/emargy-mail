@@ -90,7 +90,8 @@ async function setupAccount(page, servers, { projectName, name }) {
 
 async function main() {
   fs.mkdirSync(shotsDir, { recursive: true });
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'emargy-e2e-'));
+  // The real path: GitHub's temp folder comes as a short name (RUNNER~1).
+  const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'emargy-e2e-')));
   const servers = await startDemoServers({ imapPort: 0, smtpPort: 0 });
   const packaged = process.env.EMARGY_EXE;
   const tauri = TAURI ? await launchTauri(dataDir) : null;
@@ -276,6 +277,10 @@ async function main() {
       await page.locator('.message-head').last().getByRole('button', { name: 'Download message (.eml)' }).click();
       const suggested = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win-save-dialog.ps1'), '-ProcessId', String(tauri.child.pid), '-Target', target], { encoding: 'utf8', timeout: 40000 }).trim();
       await page.locator('.toast', { hasText: 'Message saved' }).waitFor();
+      if (!fs.existsSync(target)) {
+        const logged = await page.evaluate(() => window.emargy.listAudit().then((entries) => JSON.stringify(entries.find((e) => e.action === 'message.saved') || null)));
+        throw new Error(`The app reported a saved message, but ${target} does not exist. Suggested name: ${suggested}. Logged: ${logged}`);
+      }
       const saved = fs.readFileSync(target, 'utf8');
       if (!/^\d{4}-\d{2}-\d{2} .*عرض سعر/.test(suggested) || !/^(From|To|Subject|Message-ID|Received|Date|MIME-Version|Content-Type):/im.test(saved) || !/ahmad@alnoor\.test/.test(saved)) {
         throw new Error(`Saved message is wrong. Suggested name: ${suggested}. File starts: ${saved.slice(0, 200)}`);

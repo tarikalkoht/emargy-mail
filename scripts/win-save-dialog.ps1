@@ -34,8 +34,8 @@ public static class SaveDialog {
     return found;
   }
   public static string Name(IntPtr dialog) { var text = new StringBuilder(1024); SendMessage(Child(dialog, "Edit", 1001), 0x000D, (IntPtr)1024, text); return text.ToString(); }
-  public static void Save(IntPtr dialog, string target) {
-    SendMessage(Child(dialog, "Edit", 1001), 0x000C, IntPtr.Zero, target);
+  public static void SetName(IntPtr dialog, string target) { SendMessage(Child(dialog, "Edit", 1001), 0x000C, IntPtr.Zero, target); }
+  public static void Save(IntPtr dialog) {
     PostMessage(Child(dialog, "Button", 1), 0x00F5, IntPtr.Zero, IntPtr.Zero);
   }
 }
@@ -43,6 +43,19 @@ public static class SaveDialog {
 $deadline = (Get-Date).AddSeconds(20)
 do { $dialog = [SaveDialog]::Find($ProcessId); if ($dialog -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 } } while ($dialog -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
 if ($dialog -eq [IntPtr]::Zero) { throw 'The Save dialog did not open.' }
-Start-Sleep -Milliseconds 500 # the dialog fills in the name after it appears
-Write-Output ([SaveDialog]::Name($dialog))
-[SaveDialog]::Save($dialog, $Target)
+# The dialog keeps filling itself in after it appears (slowly on a busy machine), and would put the
+# suggested name back over ours: wait for its name to settle, then make sure ours stays.
+$suggested = ''; $same = 0
+while ($same -lt 4 -and (Get-Date) -lt $deadline) {
+  Start-Sleep -Milliseconds 250
+  $name = [SaveDialog]::Name($dialog)
+  if ($name -and $name -eq $suggested) { $same++ } else { $same = 0; $suggested = $name }
+}
+for ($i = 0; $i -lt 10; $i++) {
+  [SaveDialog]::SetName($dialog, $Target)
+  Start-Sleep -Milliseconds 400
+  if ([SaveDialog]::Name($dialog) -eq $Target) { break }
+}
+if ([SaveDialog]::Name($dialog) -ne $Target) { throw "The dialog did not take the file name: $([SaveDialog]::Name($dialog))" }
+Write-Output $suggested
+[SaveDialog]::Save($dialog)
