@@ -1,15 +1,12 @@
-# Builds Emargy Mail for Windows, Linux and macOS on GitHub's own machines.
+# Tests and builds Emargy Mail (Tauri 2 shell + Node mail engine) on GitHub's own machines.
 #
 # Runs on pushes to main and feature branches, on version tags (v1.2.3), and by hand from the
-# Actions tab. The installers are
-# attached to the run as artifacts. Update manifests are NOT signed here: the Ed25519 update key
-# never leaves the maintainer's computer, so releases are signed locally with
-#   node scripts/sign-release.cjs <folder> win|linux|mac
+# Actions tab. The installers are attached to the run as artifacts. Update manifests are NOT
+# signed here: the Ed25519 update key never leaves the maintainer's computer, so releases are
+# signed locally with
+#   node scripts/sign-release.cjs <folder> win|linux
 #
-# macOS signing and notarization switch on by themselves once these repository secrets exist:
-#   MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD   Developer ID Application certificate (.p12, base64)
-#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   for notarization
-# Without them the macOS build is unsigned (fine for testing, blocked by Gatekeeper for users).
+# There is no macOS job: the Tauri version does not support macOS yet (see ROADMAP.md).
 name: Build
 
 on:
@@ -21,97 +18,128 @@ on:
 permissions:
   contents: read
 
-jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: --win nsis portable
-            exe: release/win-unpacked/Emargy Mail.exe
-            files: |
-              release/*.exe
-          - os: ubuntu-latest
-            target: --linux AppImage deb
-            exe: release/linux-unpacked/emargy-mail
-            files: |
-              release/*.AppImage
-              release/*.deb
-          - os: macos-latest
-            target: --mac dmg
-            exe: release/mac-universal/Emargy Mail.app/Contents/MacOS/Emargy Mail
-            files: |
-              release/*.dmg
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
-      - uses: actions/setup-node@v4
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: tests-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:rust
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            !src-tauri/target/release/bundle
+            !src-tauri/target/release/appx-stage
+          key: release-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: npm ci
 
-      - run: npm test
-
-      - run: npm run build
-
-      - name: Build installers
+      - name: Build the installer and the Microsoft Store package
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          extra=""
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
-              extra="-c.mac.notarize=true"
-            else
-              echo "No Apple certificate: building an unsigned macOS app."
-              export CSC_IDENTITY_AUTO_DISCOVERY=false
-              unset CSC_LINK CSC_KEY_PASSWORD
-            fi
-          fi
-          npx electron-builder ${{ matrix.target }} --publish never $extra
+        run: npx tauri build --bundles nsis && node scripts/build-store-appx.cjs
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: emargy-mail-${{ runner.os }}
-          path: ${{ matrix.files }}
-          if-no-files-found: error
-
-      # The whole app, packaged, against a local demo mail server: setup, sync, search, spam,
+      # The built app against a local demo mail server: setup, sync, search, spam, download,
       # sending, Arabic, dark mode, and a check that the database holds nothing readable.
-      - name: Install a keyring and a virtual screen (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb gnome-keyring dbus-x11
-
-      - name: End-to-end test (Linux)
-        if: runner.os == 'Linux'
-        env:
-          EMARGY_EXE: ${{ matrix.exe }}
-          ELECTRON_DISABLE_SANDBOX: '1'
-        run: |
-          dbus-run-session -- bash -c '
-            echo "ci-keyring" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            xvfb-run -a node scripts/e2e-app.cjs e2e-shots'
-
-      - name: End-to-end test (Windows, macOS)
-        if: runner.os != 'Linux'
+      - name: End-to-end test
         shell: bash
         env:
-          EMARGY_EXE: ${{ matrix.exe }}
+          EMARGY_SHELL: tauri
+          EMARGY_EXE: src-tauri/target/release/emargy-mail.exe
+          EMARGY_UPDATE_URL: http://127.0.0.1:9
         run: node scripts/e2e-app.cjs e2e-shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: e2e-screenshots-${{ runner.os }}
+          name: e2e-screenshots
           path: e2e-shots
           if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emargy-mail-Windows
+          path: |
+            release/Emargy-Mail-Setup-*.exe
+            release/Emargy-Mail-Store-*.appx
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            !src-tauri/target/release/bundle
+          key: release-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libdbus-1-dev xvfb gnome-keyring dbus-x11
+      - run: npm ci
+      - run: npx tauri build --bundles appimage,deb
+
+      # WebKitGTK cannot be driven like WebView2, so this only proves that the installed package
+      # starts, unlocks its key from the keyring and creates its encrypted database.
+      - name: Install the package and start it
+        env:
+          EMARGY_DATA_DIR: ${{ runner.temp }}/emargy-data
+          EMARGY_UPDATE_URL: http://127.0.0.1:9
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+        run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          mkdir -p "$EMARGY_DATA_DIR"
+          dbus-run-session -- bash -c '
+            echo "ci-keyring" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            xvfb-run -a emargy-mail & app=$!
+            for i in $(seq 60); do [ -s "$EMARGY_DATA_DIR/emargy.db" ] && break; sleep 1; done
+            sleep 5
+            ls -l "$EMARGY_DATA_DIR"
+            [ -s "$EMARGY_DATA_DIR/emargy.db" ] || { echo "::error::The app did not create its database."; exit 1; }
+            kill -0 "$app" || { echo "::error::The app stopped after starting."; exit 1; }
+            pkill -x emargy-mail || true'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emargy-mail-Linux
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error

@@ -1,19 +1,75 @@
 /**
- * Drives the real Electron app against the local demo mail server:
+ * Drives the real app (Tauri, or the Electron shell) against the local demo mail server:
  * first-run setup → read a conversation → create a signature → reply with the
  * rich editor → undo window → delivery → Arabic/RTL → dark mode → storage check.
  *
- *   npm run build && node scripts/e2e-app.cjs <screenshot-dir>
- *   EMARGY_EXE="release/win-unpacked/Emargy Mail.exe" node scripts/e2e-app.cjs <dir>
+ *   EMARGY_SHELL=tauri EMARGY_EXE=src-tauri/target/release/emargy-mail.exe node scripts/e2e-app.cjs <screenshot-dir>
+ *   npm run build && node scripts/e2e-app.cjs <screenshot-dir>          (Electron, from source)
+ *
+ * The Tauri run is Windows only: it talks to WebView2 over the DevTools protocol, which
+ * WebKitGTK does not offer. It uses its own data and browser folders, never the reader's.
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { _electron: electron } = require('playwright-core');
+const net = require('node:net');
+const { execFileSync, spawn } = require('node:child_process');
+const { _electron: electron, chromium } = require('playwright-core');
 const { startDemoServers, DEMO_USER, DEMO_PASSWORD } = require('./demo-mail-server.cjs');
+
+const TAURI = process.env.EMARGY_SHELL === 'tauri';
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer().once('error', reject);
+    server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
+  });
+}
+
+/** Start the packaged Tauri app and attach to its WebView2 window. */
+async function launchTauri(dataDir) {
+  const exe = path.resolve(process.env.EMARGY_EXE || 'src-tauri/target/release/emargy-mail.exe');
+  const port = await freePort();
+  const child = spawn(exe, [], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: {
+      ...process.env,
+      EMARGY_DATA_DIR: dataDir,
+      EMARGY_INITIAL_WINDOW: '3',
+      WEBVIEW2_USER_DATA_FOLDER: path.join(dataDir, 'webview'),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    },
+  });
+  let failed = null;
+  child.once('error', (error) => { failed = error; });
+  const stop = async () => {
+    if (child.exitCode === null && child.pid) {
+      try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
+      for (let i = 0; i < 50 && child.exitCode === null && child.signalCode === null; i += 1) await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  try {
+    let browser = null;
+    const deadline = Date.now() + 60000;
+    while (!browser) {
+      if (failed) throw failed;
+      if (child.exitCode !== null) throw new Error(`The app exited during startup (code ${child.exitCode}).`);
+      if (Date.now() > deadline) throw new Error('The app window did not open within 60 seconds.');
+      await new Promise((r) => setTimeout(r, 300));
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
+    }
+    const context = browser.contexts()[0];
+    const page = context.pages()[0] || await context.waitForEvent('page');
+    return { child, page, stop: async () => { await browser.close().catch(() => {}); await stop(); } };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
 
 const shotsDir = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'emargy-shots'));
 let lastStep = 'start';
+let failurePage = null;
 const step = (name) => { lastStep = name; console.log(`✔ ${name}`); };
 
 async function setupAccount(page, servers, { projectName, name }) {
@@ -36,20 +92,26 @@ async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'emargy-e2e-'));
   const servers = await startDemoServers({ imapPort: 0, smtpPort: 0 });
   const packaged = process.env.EMARGY_EXE;
-  const app = await electron.launch({
+  const tauri = TAURI ? await launchTauri(dataDir) : null;
+  const app = TAURI ? null : await electron.launch({
     executablePath: packaged ? path.resolve(packaged) : require('electron'),
     args: packaged ? [] : [path.join(__dirname, '..')],
     env: { ...process.env, EMARGY_DATA_DIR: dataDir, EMARGY_USE_DIST: '1', EMARGY_INITIAL_WINDOW: '3' },
   });
   const outgoing = [];
   try {
-    const page = await app.firstWindow();
+    const page = tauri ? tauri.page : await app.firstWindow();
+    failurePage = page;
+    page.on('console', (message) => { if (message.type() === 'error') console.log(`  [interface] ${message.text().slice(0, 300)}`); });
+    page.on('pageerror', (error) => console.log(`  [interface] ${String(error).slice(0, 300)}`));
     page.on('request', (request) => { if (/^https?:/.test(request.url())) outgoing.push(request.url()); });
-    const window = await app.browserWindow(page);
-    await window.evaluate((w) => { w.setSize(1440, 900); w.center(); });
+    const window = tauri ? null : await app.browserWindow(page);
+    page.setDefaultTimeout(15000); // fail soon: everything here is local
+    if (tauri) await page.setViewportSize({ width: 1440, height: 900 });
+    else await window.evaluate((w) => { w.setSize(1440, 900); w.center(); });
     const shot = async (name) => { await page.waitForTimeout(250); await page.screenshot({ path: path.join(shotsDir, `${name}.png`) }); };
 
-    await page.waitForSelector('.welcome');
+    await page.waitForSelector('.welcome', { timeout: 60000 }); // the first start on a new computer is slow
     await setupAccount(page, servers, { projectName: 'Emargy', name: 'Sami' });
     await shot('01-welcome');
     await page.getByRole('button', { name: /Connect account|ربط الحساب/ }).click();
@@ -150,8 +212,10 @@ async function main() {
     await page.getByRole('tab', { name: 'Signatures' }).click();
     await page.getByRole('button', { name: 'New signature' }).click();
     await page.getByLabel('Name', { exact: true }).fill('Work');
-    const sigEditor = page.locator('.signature-editor .rich-content');
+    await page.getByRole('tab', { name: 'Visual editor' }).click();
+    const sigEditor = page.locator('.rich-content').first();
     await sigEditor.click();
+    await page.keyboard.press('ControlOrMeta+a'); // the card builder already filled it in from the account
     await page.keyboard.type('Sami Haddad');
     await page.keyboard.press('Enter');
     await page.keyboard.type('Emargy · +1 555 0100');
@@ -205,6 +269,18 @@ async function main() {
     await page.getByRole('button', { name: 'All inboxes' }).click();
     await page.locator('.row', { hasText: 'عرض سعر' }).click();
     await page.locator('.thread-head h1', { hasText: 'عرض سعر' }).waitFor();
+    if (tauri) {
+      // Download the message through the real Windows Save dialog; the file must be the original email.
+      const target = path.join(dataDir, 'saved.eml');
+      await page.locator('.message-head').last().getByRole('button', { name: 'Download message (.eml)' }).click();
+      const suggested = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win-save-dialog.ps1'), '-ProcessId', String(tauri.child.pid), '-Target', target], { encoding: 'utf8', timeout: 40000 }).trim();
+      await page.locator('.toast', { hasText: 'Message saved' }).waitFor();
+      const saved = fs.readFileSync(target, 'utf8');
+      if (!/^\d{4}-\d{2}-\d{2} .*عرض سعر/.test(suggested) || !/^(From|To|Subject|Message-ID|Received|Date|MIME-Version|Content-Type):/im.test(saved) || !/ahmad@alnoor\.test/.test(saved)) {
+        throw new Error(`Saved message is wrong. Suggested name: ${suggested}. File starts: ${saved.slice(0, 200)}`);
+      }
+      step(`message downloaded as an .eml file ("${suggested}")`);
+    }
     await page.locator('.thread-toolbar').getByRole('button', { name: 'Reply', exact: true }).click();
     const editor = page.locator('.composer .rich-content');
     await editor.waitFor();
@@ -223,10 +299,10 @@ async function main() {
     for (let i = 0; i < 150 && !servers.delivered.length; i += 1) await page.waitForTimeout(100);
     if (!servers.delivered.length) throw new Error('Reply was not delivered.');
     const sent = servers.delivered[0].parsed;
-    if (!/<strong>عرض السعر<\/strong>/.test(sent.html) || !/Sami Haddad/.test(sent.html)) throw new Error('Sent HTML is missing formatting or signature.');
+    if (!/<strong>عرض السعر<\/strong>/.test(sent.html) || !/Sami Haddad/.test(sent.html)) throw new Error(`Sent HTML is missing formatting or signature: ${sent.html}`);
     step(`after the undo window, delivered "${sent.subject}" with formatting and signature`);
     await page.waitForTimeout(500);
-    const draftsLeft = await app.evaluate(() => null).then(() => page.evaluate(() => window.emargy.getState().then((s) => s.drafts.length)));
+    const draftsLeft = await page.evaluate(() => window.emargy.getState().then((s) => s.drafts.length));
     if (draftsLeft) throw new Error(`${draftsLeft} draft(s) left behind after sending.`);
     step('no leftover draft after sending');
 
@@ -301,51 +377,71 @@ async function main() {
     await page.waitForFunction(() => !/Black Friday/.test(document.querySelector('.rows')?.textContent || ''));
     step('drag a message onto a folder in the sidebar');
 
-    // Right-click on text: the app's own menu offers Copy (the native menu is captured, not shown).
-    const menuLabels = await app.evaluate(async ({ BrowserWindow, Menu, clipboard }) => {
-      const original = Menu.prototype.popup;
-      let items = [];
-      Menu.prototype.popup = function capture() { items = this.items; };
-      try {
-        BrowserWindow.getAllWindows()[0].webContents.emit('context-menu', {}, { x: 10, y: 10, isEditable: false, selectionText: 'نص منسوخ INV-1', editFlags: {}, linkURL: 'https://example.com/a', mediaType: 'none' });
-        await clipboard.writeText('');
-        items.find((i) => i.label === 'نسخ')?.click({}, null, null);
-        await new Promise((r) => setTimeout(r, 100));
-        return { labels: items.map((i) => i.label).filter(Boolean), copied: String(await clipboard.readText()) };
-      } finally {
-        Menu.prototype.popup = original;
-      }
-    });
-    if (!menuLabels.labels.includes('نسخ') || menuLabels.copied !== 'نص منسوخ INV-1' || !menuLabels.labels.includes('نسخ الرابط')) throw new Error(`Text right-click menu is wrong: ${JSON.stringify(menuLabels)}`);
-    step(`right-click on selected text copies it (${menuLabels.labels.join(' · ')})`);
+    if (!tauri) {
+      // Right-click on text: the app's own menu offers Copy (the native menu is captured, not shown).
+      const menuLabels = await app.evaluate(async ({ BrowserWindow, Menu, clipboard }) => {
+        const original = Menu.prototype.popup;
+        let items = [];
+        Menu.prototype.popup = function capture() { items = this.items; };
+        try {
+          BrowserWindow.getAllWindows()[0].webContents.emit('context-menu', {}, { x: 10, y: 10, isEditable: false, selectionText: 'نص منسوخ INV-1', editFlags: {}, linkURL: 'https://example.com/a', mediaType: 'none' });
+          await clipboard.writeText('');
+          items.find((i) => i.label === 'نسخ')?.click({}, null, null);
+          await new Promise((r) => setTimeout(r, 100));
+          return { labels: items.map((i) => i.label).filter(Boolean), copied: String(await clipboard.readText()) };
+        } finally {
+          Menu.prototype.popup = original;
+        }
+      });
+      if (!menuLabels.labels.includes('نسخ') || menuLabels.copied !== 'نص منسوخ INV-1' || !menuLabels.labels.includes('نسخ الرابط')) throw new Error(`Text right-click menu is wrong: ${JSON.stringify(menuLabels)}`);
+      step(`right-click on selected text copies it (${menuLabels.labels.join(' · ')})`);
 
-    // A verified update: Windows notification once, and a banner with "Restart now" / "Later".
-    const notified = await app.evaluate(({ BrowserWindow, Notification }) => {
-      const shown = [];
-      const original = Notification.prototype.show;
-      Notification.prototype.show = function capture() { shown.push(this.title); };
-      globalThis.__restoreNotify = () => { Notification.prototype.show = original; };
-      globalThis.__shownNotifications = shown;
-      BrowserWindow.getAllWindows()[0].webContents.send('update:status', { state: 'ready', version: '9.9.9', currentVersion: '0.0.0' });
-      return true;
-    });
-    await page.locator('.update-bar').waitFor();
-    await shot('15-update-bar');
-    await page.locator('.update-bar').getByRole('button', { name: 'لاحقاً' }).click();
-    await page.locator('.update-bar').waitFor({ state: 'detached' });
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('open:update', {}));
-    await page.locator('.update-bar').waitFor();
-    await app.evaluate(() => globalThis.__restoreNotify?.());
-    if (!notified) throw new Error('Update notification check did not run.');
-    step('a new version shows a banner (Restart now / Later) that comes back from the notification');
+      // A verified update: Windows notification once, and a banner with "Restart now" / "Later".
+      const notified = await app.evaluate(({ BrowserWindow, Notification }) => {
+        const shown = [];
+        const original = Notification.prototype.show;
+        Notification.prototype.show = function capture() { shown.push(this.title); };
+        globalThis.__restoreNotify = () => { Notification.prototype.show = original; };
+        globalThis.__shownNotifications = shown;
+        BrowserWindow.getAllWindows()[0].webContents.send('update:status', { state: 'ready', version: '9.9.9', currentVersion: '0.0.0' });
+        return true;
+      });
+      await page.locator('.update-bar').waitFor();
+      await shot('15-update-bar');
+      await page.locator('.update-bar').getByRole('button', { name: 'لاحقاً' }).click();
+      await page.locator('.update-bar').waitFor({ state: 'detached' });
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('open:update', {}));
+      await page.locator('.update-bar').waitFor();
+      await app.evaluate(() => globalThis.__restoreNotify?.());
+      if (!notified) throw new Error('Update notification check did not run.');
+      step('a new version shows a banner (Restart now / Later) that comes back from the notification');
 
-    // Closing the window keeps the app running next to the clock.
-    await window.evaluate((w) => w.close());
-    await page.waitForTimeout(400);
-    const hidden = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return w && !w.isDestroyed() && !w.isVisible(); });
-    if (!hidden) throw new Error('Closing the window quit the app instead of keeping it in the tray.');
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
-    step('closing the window keeps Emargy Mail running in the notification area');
+      // Closing the window keeps the app running next to the clock.
+      await window.evaluate((w) => w.close());
+      await page.waitForTimeout(400);
+      const hidden = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return w && !w.isDestroyed() && !w.isVisible(); });
+      if (!hidden) throw new Error('Closing the window quit the app instead of keeping it in the tray.');
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+      step('closing the window keeps Emargy Mail running in the notification area');
+    } else {
+      // The update banner, driven by the same event the mail engine sends.
+      const emit = (event, payload) => page.evaluate(([name, data]) => window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: name, payload: data }), [event, payload]);
+      await emit('update:status', { state: 'ready', version: '9.9.9', currentVersion: '0.0.0' });
+      await page.locator('.update-bar').waitFor();
+      await shot('15-update-bar');
+      await page.locator('.update-bar').getByRole('button', { name: 'لاحقاً' }).click();
+      await page.locator('.update-bar').waitFor({ state: 'detached' });
+      await emit('open:update', {});
+      await page.locator('.update-bar').waitFor();
+      step('a new version shows a banner (Restart now / Later) that comes back from the notification');
+
+      // Closing the window (as the X button does) hides it; the app and the mail engine keep running.
+      const seen = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win-close-window.ps1'), '-ProcessId', String(tauri.child.pid)], { encoding: 'utf8', timeout: 30000 }).trim();
+      if (tauri.child.exitCode !== null) throw new Error('Closing the window quit the app instead of keeping it in the tray.');
+      if (seen !== 'True False') throw new Error(`Closing the window did not hide it (visible before/after: ${seen}).`);
+      if (!(await page.evaluate(() => window.emargy.getState())).accounts.length) throw new Error('The mail engine stopped after closing the window.');
+      step('closing the window keeps Emargy Mail running in the notification area');
+    }
 
     // Uses the Claude/Codex tool signed in on this computer (the reader's subscription).
     if (process.env.EMARGY_E2E_AI) {
@@ -384,18 +480,26 @@ async function main() {
       step('suggested reply placed in the reply editor, above the quote');
     }
 
-    await app.evaluate(() => {});
     const files = fs.readdirSync(dataDir).filter((f) => /emargy\.db/.test(f)).map((f) => fs.readFileSync(path.join(dataDir, f)).toString('latin1')).join('');
     const leaks = ['Black Friday', 'alnoor', DEMO_USER, DEMO_PASSWORD, 'Sami Haddad', 'INV-2026-118'].filter((s) => files.includes(s));
     if (leaks.length) throw new Error(`Plaintext found in database: ${leaks.join(', ')}`);
     step('database holds no readable mail, addresses, signature or password');
-    const external = outgoing.filter((url) => !/^https?:\/\/127\.0\.0\.1/.test(url));
+    // Tauri serves the interface and its calls to Rust from these two local names.
+    const external = outgoing.filter((url) => !/^https?:\/\/(127\.0\.0\.1|(tauri|ipc)\.localhost)(?=[:/])/.test(url));
     if (external.length) throw new Error(`The interface contacted the internet: ${external.join(', ')}`);
     step('the interface made no internet requests');
+  } catch (error) {
+    await failurePage?.screenshot({ path: path.join(shotsDir, 'failure.png'), timeout: 5000 }).catch(() => {});
+    throw error;
   } finally {
-    await app.close();
+    if (tauri) await tauri.stop();
+    else await app.close();
     await servers.stop();
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`Could not remove ${dataDir}: ${error.message}`); // WebView2 may still hold a file
+    }
   }
   console.log(`Screenshots: ${shotsDir}`);
 }
