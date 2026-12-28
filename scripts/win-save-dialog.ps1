@@ -1,6 +1,7 @@
 # Test helper: answers the Windows "Save As" dialog of one process, by control ids (any display language).
-# Prints the file name the app suggested, then saves to -Target.
-param([int]$ProcessId, [string]$Target)
+# Prints the file name the app suggested, as shown, then saves under that name in -Folder.
+# Windows shows it without its extension when Explorer hides extensions (its default setting).
+param([int]$ProcessId, [string]$Folder)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -TypeDefinition @'
@@ -51,6 +52,7 @@ while ($same -lt 4 -and (Get-Date) -lt $deadline) {
   $name = [SaveDialog]::Name($dialog)
   if ($name -and $name -eq $suggested) { $same++ } else { $same = 0; $suggested = $name }
 }
+$Target = Join-Path $Folder $suggested
 for ($i = 0; $i -lt 10; $i++) {
   [SaveDialog]::SetName($dialog, $Target)
   Start-Sleep -Milliseconds 400

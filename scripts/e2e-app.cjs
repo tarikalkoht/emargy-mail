@@ -273,14 +273,14 @@ async function main() {
     await page.locator('.thread-head h1', { hasText: 'عرض سعر' }).waitFor();
     if (tauri) {
       // Download the message through the real Windows Save dialog; the file must be the original email.
-      const target = path.join(dataDir, 'saved.eml');
+      const folder = path.join(dataDir, 'saved');
+      fs.mkdirSync(folder);
       await page.locator('.message-head').last().getByRole('button', { name: 'Download message (.eml)' }).click();
-      const suggested = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win-save-dialog.ps1'), '-ProcessId', String(tauri.child.pid), '-Target', target], { encoding: 'utf8', timeout: 40000 }).trim();
+      const suggested = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win-save-dialog.ps1'), '-ProcessId', String(tauri.child.pid), '-Folder', folder], { encoding: 'utf8', timeout: 40000 }).trim();
       await page.locator('.toast', { hasText: 'Message saved' }).waitFor();
-      if (!fs.existsSync(target)) {
-        const logged = await page.evaluate(() => window.emargy.listAudit().then((entries) => JSON.stringify(entries.find((e) => e.action === 'message.saved') || null)));
-        throw new Error(`The app reported a saved message, but ${target} does not exist. Suggested name: ${suggested}. Logged: ${logged}`);
-      }
+      const files = fs.readdirSync(folder);
+      if (files.length !== 1 || !/^\d{4}-\d{2}-\d{2} .*عرض سعر[^.]*\.eml$/.test(files[0])) throw new Error(`Expected one .eml file, found: ${JSON.stringify(files)}. Suggested name: ${suggested}`);
+      const target = path.join(folder, files[0]);
       const saved = fs.readFileSync(target, 'utf8');
       if (!/^\d{4}-\d{2}-\d{2} .*عرض سعر/.test(suggested) || !/^(From|To|Subject|Message-ID|Received|Date|MIME-Version|Content-Type):/im.test(saved) || !/ahmad@alnoor\.test/.test(saved)) {
         throw new Error(`Saved message is wrong. Suggested name: ${suggested}. File starts: ${saved.slice(0, 200)}`);
