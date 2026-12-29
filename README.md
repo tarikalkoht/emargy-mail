@@ -4,10 +4,10 @@
 
 **إيمارجي ميل** عميل بريد إلكتروني مفتوح المصدر، يحفظ بريدك على جهازك أولاً، ومصمم لإدارة عدة مشاريع وعدة حسابات بريد من مكان واحد.
 
-> **Status:** in active use, version **0.16.1**. Built with **Tauri 2 (Rust)**, **Node.js**, and **React 19**.
+> **Status:** in active use, version **0.17.0**. Built with **Tauri 2 (Rust)**, **Node.js**, and **React 19**.
 > Windows (NSIS installer and Microsoft Store) and Linux (AppImage, deb); legacy Electron shell retained for development and cross-platform builds.
 >
-> **الحالة:** قيد الاستخدام الفعلي، الإصدار **0.16.1**. مبني بـ **Tauri 2 (Rust)** و**Node.js** و**React 19**، ويعمل على ويندوز (مثبّت ومتجر مايكروسوفت) ولينكس.
+> **الحالة:** قيد الاستخدام الفعلي، الإصدار **0.17.0**. مبني بـ **Tauri 2 (Rust)** و**Node.js** و**React 19**، ويعمل على ويندوز (مثبّت ومتجر مايكروسوفت) ولينكس.
 
 ## What it does | ماذا يفعل
 
@@ -31,6 +31,7 @@
 - Portable **encrypted backup and restore** (`scrypt` + AES-256-GCM) protected by your own passphrase.
 - Remote images blocked by default; emails render in a sandboxed frame with safe link confirmation before opening external URLs.
 - Spam, suspicious, and verified-sender badges (server verdicts and DKIM/SPF/DMARC checks).
+- **Phone pairing** (for the coming Android app) works directly over your local network, end-to-end encrypted and confirmed on both screens; nothing passes through a server ([protocol](docs/phone-link.md)).
 - Updates are signed by the maintainer (Ed25519 + SHA-256) and verified before installation.
 
 **Notifications, assistant and MCP**

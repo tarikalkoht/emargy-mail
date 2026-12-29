@@ -1,6 +1,6 @@
 # Architecture
 
-This describes Emargy Mail as it is built today (**0.16.1**), and where it is heading.
+This describes Emargy Mail as it is built today (**0.17.0**), and where it is heading.
 
 ## Design principles
 

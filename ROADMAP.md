@@ -2,7 +2,7 @@
 
 ✅ done · 🔶 partly done · ⬜ not started
 
-## Done (up to 0.16.1)
+## Done (up to 0.17.0)
 
 **Foundation and desktop app**
 - ✅ **Tauri 2 desktop shell** with Node.js sidecar (~70% smaller download, fast async startup, seamless automatic vault migration from v0.12 Electron).
@@ -30,6 +30,9 @@
 - ✅ Spam / suspicious / verified-sender badges; safe in-app link confirmation modal; remote image blocking with per-sender trust.
 - ✅ Signed automatic updates (Ed25519 + SHA-256); Windows NSIS installer and Microsoft Store `.appx`; Linux AppImage and `.deb`.
 - ✅ Large mailboxes benchmarked (`scripts/bench-mailbox.cjs`): 100k messages, every view under ~35 ms.
+
+**Phone**
+- ✅ **Pair a phone** on the local network, with no server in between: move accounts to it and keep projects, signatures, templates, rules, reminders and contacts the same on both ([protocol](docs/phone-link.md)). The Android app is coming.
 
 **Assistant and local automation**
 - ✅ Translate, summarize, suggest a reply, improve a draft, flag important mail — via **Claude Code**, **Codex**, **Gemini**, **OpenAI**, or local **Ollama**.

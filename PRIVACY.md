@@ -1,6 +1,6 @@
 # Emargy Mail privacy policy
 
-Last updated: December 18, 2026
+Last updated: December 29, 2026
 
 Emargy Mail is a desktop email app made by Emargy LLC (Sheridan, Wyoming, United States). This policy explains what the app does with your information.
 
@@ -23,6 +23,7 @@ The app connects only to these services, and only to do what you asked:
 - **DNS lookups.** When you add an account, the app looks up public DNS records to find your mail servers. When it checks a sender's DKIM signature, it looks up that domain's public key.
 - **Newsletter senders, when you press Unsubscribe.** The app sends the unsubscribe request the newsletter asked for: a one-click request to the sender's own web address, a short email to its unsubscribe address, or its page opened in your browser. Nothing happens until you press the button and confirm.
 - **Spelling dictionaries (Linux only).** On Windows and macOS the app uses the spell checker built into the system. On Linux, the spell checker may download its English and Arabic dictionaries once from Google's dictionary servers; no text you type is sent.
+- **Your own phone, if you pair one.** The two devices talk directly over your local network, end-to-end encrypted, and never through a server. Pairing needs a one-time code and the same number confirmed on both screens. The accounts you choose, with their passwords, move to that phone; after that, projects, signatures, templates, rules, reminders and contacts stay the same on both. Microsoft sign-ins are never copied. The app listens on your network only while you are pairing or a phone is paired, and you can unpair at any time in Settings.
 - **GitHub.** The copy downloaded from our website checks GitHub Releases for a signed update. The Microsoft Store copy does not do this; the Store updates it.
 
 ## The assistant and local MCP server (optional)

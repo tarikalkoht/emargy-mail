@@ -43,14 +43,12 @@ Works with Gmail (app password), Outlook.com, Hotmail and Microsoft 365 (Sign in
 
 Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**What's new in this version (0.16.0):**
+**What's new in this version (0.17.0):**
 
-• Download a message: save any email to your PC as a standard .eml file, with its attachments. Use the button on the message, or right-click it in the list.
-• New mail shows at once, even when it arrives while the app is working in another folder.
-• Dragging messages onto folders is more dependable.
-• Safer files: attachments and messages you save are marked as coming from the internet, so Windows checks them before opening.
-• Safer window: a link or file dropped on the app can no longer replace it.
-• Updated mail and security libraries.
+• Ready for your phone: Emargy Mail for Android is coming soon, and this version can already pair with it (Settings, Phones).
+• Pairing moves the accounts you choose to your phone, then keeps projects, signatures, templates, rules, reminders and contacts the same on both.
+• Private by design: the two devices talk directly on your own network, encrypted, with no server in between. You confirm the same number on both screens.
+• Unpair a phone at any time.
 
 **Features (one per line):**
 - Projects that group mailboxes by client or business
@@ -109,14 +107,12 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
 مفتوح المصدر بترخيص AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**ما الجديد (0.16.0):**
+**ما الجديد (0.17.0):**
 
-• تحميل الرسالة: احفظ أي رسالة على جهازك كملف ‎.eml قياسي مع مرفقاتها، من زر التحميل على الرسالة أو بالزر الأيمن في القائمة.
-• البريد الجديد يظهر فوراً، حتى لو وصل والتطبيق يعمل في مجلد آخر.
-• سحب الرسائل إلى المجلدات أصبح أكثر ثباتاً.
-• ملفات أكثر أماناً: المرفقات والرسائل التي تحفظها تُعلَّم بأنها من الإنترنت، فيفحصها ويندوز قبل فتحها.
-• نافذة أكثر أماناً: إفلات رابط أو ملف على التطبيق لم يعد يستبدل محتواه.
-• تحديث مكتبات البريد والحماية.
+• جاهز لموبايلك: تطبيق إيمارجي ميل لأندرويد قادم قريباً، وهذه النسخة تستطيع الارتباط به من الآن (الإعدادات ثم الموبايلات).
+• الربط ينقل الحسابات التي تختارها إلى موبايلك، ثم تبقى المشاريع والتواقيع والقوالب والقواعد والتذكيرات وجهات الاتصال متطابقة على الجهازين.
+• خصوصيتك أولاً: يتواصل الجهازان مباشرة عبر شبكتك، وكل شيء مشفّر، بلا أي خادم بينهما. وتؤكّد الرقم نفسه على الشاشتين.
+• يمكنك إلغاء ربط الموبايل في أي وقت.
 
 **الميزات:**
 - مشاريع تجمع صناديق البريد حسب العميل أو الشركة

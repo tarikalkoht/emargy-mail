@@ -105,8 +105,9 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap desktop2 rescap">
   <Identity
     Name="${identityName}"
     Publisher="${publisher}"
@@ -149,6 +150,17 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
       </uap:VisualElements>
     </Application>
   </Applications>
+  <!-- Pairing a phone (electron/phones.cjs). Declared here because the package folder changes with
+       every update, and Windows would ask again each time. All profiles: Windows calls most home
+       Wi-Fi "public". The app itself listens only while pairing or paired, to local addresses only. -->
+  <Extensions>
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="emargy-node.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="47814" LocalPortMax="47814" Profile="all" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="47814" LocalPortMax="47814" Profile="all" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
 </Package>
 `;
 
