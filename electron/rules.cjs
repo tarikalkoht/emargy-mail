@@ -25,7 +25,10 @@ function sanitizeRule(input, id) {
     category: CATEGORIES.includes(rawActions.category) ? rawActions.category : '',
     moveToRole: MOVE_ROLES.has(rawActions.moveToRole) ? rawActions.moveToRole : '',
   };
-  if (!actions.markRead && !actions.flag && !actions.category && !actions.moveToRole) {
+  // A folder by name, chosen on the phone; a role chosen here takes its place.
+  const folder = actions.moveToRole ? '' : String(rawActions.moveToFolder || '').trim().slice(0, 200);
+  if (folder) actions.moveToFolder = folder;
+  if (!actions.markRead && !actions.flag && !actions.category && !actions.moveToRole && !actions.moveToFolder) {
     throw new Error('Choose at least one action for the rule.');
   }
   return {

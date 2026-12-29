@@ -1245,6 +1245,11 @@ function createApi({ db, sync, outbox, emit = () => {}, fetchImpl = globalThis.f
           if (actions.moveToRole === 'archive') await api.archive([message.id]).catch(() => {});
           else if (actions.moveToRole === 'trash') await api.trash([message.id]).catch(() => {});
           else if (actions.moveToRole === 'junk') await api.markSpam([message.id]).catch(() => {});
+          else if (actions.moveToFolder) {
+            const wanted = actions.moveToFolder.toLowerCase();
+            const folder = db.listFolders(message.accountId).find((f) => [f.name, f.path].some((n) => String(n || '').toLowerCase() === wanted));
+            if (folder) await api.moveTo([message.id], folder.id).catch(() => {});
+          }
         }
       }
       if (matched) emit('mail:changed', { newInbox: [] });

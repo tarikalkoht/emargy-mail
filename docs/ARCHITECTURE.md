@@ -70,6 +70,7 @@ This describes Emargy Mail as it is built today (**0.16.1**), and where it is he
 | `reminders.cjs` | Follow-up reminders (no reply after N days) and snooze; checks once a minute. |
 | `importance.cjs`, `ai.cjs` | Optional assistant supporting Claude Code, Codex, Gemini API, OpenAI API, and local Ollama. Text is sent only when requested. |
 | `mcp.cjs` | Optional local Model Context Protocol server bound strictly to `127.0.0.1` with a per-install Bearer token. Supports read/search and draft creation only — **never sends email** — and logs every call to the audit log. |
+| `phones.cjs` | Paired phones: listens on the local network only while pairing or while a phone is linked, moves accounts after both people confirm the same number, and keeps projects, signatures, templates, rules, reminders and contacts the same. Helpers: `phoneCrypto.cjs`, `phoneItems.cjs`, `qr.cjs`. Protocol: [phone-link.md](phone-link.md). |
 | `notify.cjs` | Notification rules: Primary-only default, important-only mode, quiet hours, muted projects, grouping. |
 | `updater.cjs` | Updates from GitHub Releases, accepted only with the maintainer's Ed25519 signature and exact size + SHA-256. The Store copy updates through the Microsoft Store. |
 

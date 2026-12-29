@@ -941,8 +941,7 @@ class Database {
     return this.vault.fingerprint(threadRoot(header, id));
   }
 
-  addReminder({ kind, accountId, threadKey, dueAt, data = {} }) {
-    const id = this.id();
+  addReminder({ id = this.id(), kind, accountId, threadKey, dueAt, data = {} }) {
     this.db.prepare('INSERT INTO reminders (id, kind, account_id, thread_key, due_at, status, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, kind, accountId, threadKey, dueAt, 'waiting', Date.now(), this.vault.encryptJson(data));
     this.loadReminderCache();
@@ -1216,6 +1215,9 @@ class Database {
       updatedAt: Date.now(),
     };
     const index = list.findIndex((c) => c.id === id);
+    // The job title is written on the phone only; an edit here must not lose it.
+    const title = String(input?.title ?? list[index]?.title ?? '').trim().slice(0, 120);
+    if (title) entry.title = title;
     if (index >= 0) list[index] = entry;
     else list.push(entry);
     this.setSecret('contacts', list);
@@ -1416,4 +1418,4 @@ class Database {
   }
 }
 
-module.exports = { Database, parseAddressList, normalizeSearch, replySubject };
+module.exports = { Database, parseAddressList, normalizeSearch, replySubject, threadRoot };

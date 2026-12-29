@@ -29,6 +29,7 @@ const { ImportanceWatcher } = require('./importance.cjs');
 const { ReminderWatcher } = require('./reminders.cjs');
 const { selectNotifications, notificationText } = require('./notify.cjs');
 const { LocalMcpServer } = require('./mcp.cjs');
+const { PhoneLink } = require('./phones.cjs');
 
 const STORE_PAGE = 'ms-windows-store://pdp/?productid=9P80CNCHC1QX';
 
@@ -40,6 +41,7 @@ let updater;
 let importance;
 let reminders;
 let mcp;
+let phones;
 let config = {};
 let shuttingDown = false;
 
@@ -186,12 +188,14 @@ function init(opts) {
   });
   reminders = new ReminderWatcher({ db, sync, emit: forward, notify: notifyReminder });
   mcp = new LocalMcpServer({ db, api });
+  phones = new PhoneLink({ db, emit: forward });
 
   setTimeout(() => importance.poke(), 15_000).unref?.();
   setTimeout(() => { if (!shuttingDown) sync.start(); }, 800).unref?.();
   outbox.start();
   reminders.start();
   mcp.syncWithSettings().catch(() => {});
+  phones.start().catch(() => {});
   if (api.state().settings.autoUpdate) updater.start();
 
   const upkeep = () => { try { api.maintainStorage(); } catch { /* next round */ } };
@@ -361,6 +365,11 @@ async function dispatch(channel, args = []) {
     }
     case 'mcp:status': return mcp.status();
     case 'mcp:rotateToken': return mcp.rotateToken();
+    case 'phones:status': return phones.status();
+    case 'phones:pair': return phones.startPairing();
+    case 'phones:confirm': return phones.confirmPairing(args[0]);
+    case 'phones:cancel': return phones.cancelPairing();
+    case 'phones:unlink': return phones.unlink(args[0]);
     case 'draft:save': return api.saveDraft(args[0]);
     case 'draft:get': return api.getDraft(args[0]);
     case 'draft:delete': return api.deleteDraft(args[0]);
@@ -380,6 +389,7 @@ async function shutdown() {
   try { outbox?.stop(); } catch { /* ignore */ }
   try { reminders?.stop(); } catch { /* ignore */ }
   try { await mcp?.stop(); } catch { /* ignore */ }
+  try { await phones?.stop(); } catch { /* ignore */ }
   try { await sync?.stop(); } catch { /* ignore */ }
   try { db?.close(); } catch { /* ignore */ }
   process.exit(0);

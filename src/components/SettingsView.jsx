@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowDown, ArrowUp, Bell, Check, ChevronDown, Copy, Download, FileText, Filter, FolderKanban,
-  HardDrive, ImagePlus, LoaderCircle, Mail, Palette, Pencil, PenTool, Play, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, Upload, X,
+  HardDrive, ImagePlus, LoaderCircle, Mail, Palette, Pencil, PenTool, Play, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Smartphone, Trash2, Upload, X,
 } from 'lucide-react';
 import { SceneArt } from './EmptyScene';
 import RichEditor from './RichEditor';
 import SignatureEditor from './SignatureEditor';
 import { ColorPicker, PROJECT_COLORS } from './AccountSetup';
 import AccountAvatar from './AccountAvatar';
+import Phones from './Phones';
 import { classNames, formatSize, squarePicture } from '../lib/format';
 
 const api = window.emargy;
@@ -21,6 +22,7 @@ const TABS = [
   ['templates', FileText],
   ['rules', Filter],
   ['projects', FolderKanban],
+  ['phones', Smartphone],
   ['security', ShieldCheck],
 ];
 
@@ -888,6 +890,7 @@ export default function SettingsView({ t, state, setState, language, onToast, on
           {tab === 'templates' && <Templates t={t} state={state} setState={setState} onToast={onToast} />}
           {tab === 'rules' && <Rules t={t} state={state} setState={setState} onToast={onToast} />}
           {tab === 'projects' && <Projects t={t} state={state} setState={setState} onToast={onToast} />}
+          {tab === 'phones' && <Phones t={t} language={language} onToast={onToast} />}
           {tab === 'security' && <Security t={t} state={state} setState={setState} onView={onView} onToast={onToast} />}
         </div>
       </div>

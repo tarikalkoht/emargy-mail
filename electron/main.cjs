@@ -17,6 +17,7 @@ const { migrateLegacyStore } = require('./migrate.cjs');
 const { appUserModelId } = require('./core.cjs');
 const { createPrinter } = require('./print.cjs');
 const { LocalMcpServer } = require('./mcp.cjs');
+const { PhoneLink } = require('./phones.cjs');
 
 /** Save a file that came by email, marked as downloaded from the internet so Windows still checks it. */
 function writeUntrustedFile(file, content) {
@@ -39,6 +40,7 @@ let importance;
 let reminders;
 let printer;
 let mcp;
+let phones;
 let tray = null;
 let trayIcon = null;
 let quitting = false;
@@ -476,6 +478,11 @@ function registerHandlers() {
   handle('invite:respond', ({ messageId, status }) => api.respondInvite(messageId, status));
   handle('mcp:status', () => mcp.status());
   handle('mcp:rotateToken', () => mcp.rotateToken());
+  handle('phones:status', () => phones.status());
+  handle('phones:pair', () => phones.startPairing());
+  handle('phones:confirm', (isSame) => phones.confirmPairing(isSame));
+  handle('phones:cancel', () => phones.cancelPairing());
+  handle('phones:unlink', (id) => phones.unlink(id));
   handle('link:open', (url) => openExternalSafely(url));
 
   handle('backup:export', async ({ passphrase, includeSecrets = false } = {}) => {
@@ -731,6 +738,7 @@ app.whenReady().then(() => {
   reminders = new ReminderWatcher({ db, sync, emit: forward, notify: notifyReminder });
   printer = createPrinter({ BrowserWindow, session, parent: () => mainWindow });
   mcp = new LocalMcpServer({ db, api });
+  phones = new PhoneLink({ db, emit: forward });
   registerHandlers();
   createTray();
   createWindow();
@@ -741,6 +749,7 @@ app.whenReady().then(() => {
   outbox.start();
   reminders.start();
   mcp.syncWithSettings().catch(() => {});
+  phones.start().catch(() => {});
   if (api.state().settings.autoUpdate) updater.start();
   // Keep the local copy within the chosen retention: shortly after start, then daily.
   const upkeep = () => { try { api.maintainStorage(); } catch { /* next round */ } };
@@ -761,6 +770,7 @@ app.on('before-quit', (event) => {
   outbox?.stop();
   reminders?.stop();
   mcp?.stop().catch(() => {});
+  phones?.stop().catch(() => {});
   sync.stop().finally(() => {
     db?.close();
     app.quit();
