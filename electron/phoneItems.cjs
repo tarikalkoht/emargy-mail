@@ -13,19 +13,34 @@
  *   rule      { name, enabled, projectId, match, conditions, actions }
  *   reminder  { kind, accountId, root, subject, from, to, sentAt, days, dueAt, status }
  *   contact   { projectId, name, email, phone, company, title, note }
+ *   mark      { account, remote, seen, flagged, role }
+ *
+ * A mark is the state of one Resend message: Resend keeps none, so without it a message read
+ * here would stay unread on the phone. account is the address, role one of MARK_ROLES or '' (a
+ * folder only this computer has). Only the newest messages, and only what differs from how a
+ * message arrives or was changed before. A mark is never "deleted": one that is no longer listed
+ * just fell out of the window.
  */
 const crypto = require('node:crypto');
 const { sanitizeRule } = require('./rules.cjs');
 const { threadRoot } = require('./db.cjs');
 
-const KINDS = ['project', 'signature', 'template', 'rule', 'reminder', 'contact'];
+const KINDS = ['project', 'signature', 'template', 'rule', 'reminder', 'contact', 'mark'];
 const KEEP_DELETED_MS = 180 * 86_400_000;
 const MAX_ITEMS = 20_000;
+const MAX_MARKS = 3000;
+const MARK_ROLES = new Set(['inbox', 'sent', 'archive', 'junk', 'trash', 'gone']);
 const REMINDER_KINDS = new Set(['followup', 'snooze']);
 const REMINDER_STATUS = new Set(['waiting', 'due', 'returned', 'done']);
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
 const validId = (id) => typeof id === 'string' && /^[\w.@+-]{1,64}$/.test(id);
+
+const lower = (value) => String(value ?? '').trim().toLowerCase();
+/** The same on both sides, though each may know the account by another id. */
+const markId = (account, remote) => crypto.createHash('sha256').update(`${account} ${remote}`).digest('base64url').slice(0, 32);
+/** As a message arrives: nothing to tell. */
+const untouched = (m) => !m.flagged && (m.remote.startsWith('sent:') ? m.seen && m.role === 'sent' : !m.seen && m.role === 'inbox');
 
 class SharedItems {
   constructor(db) {
@@ -73,8 +88,33 @@ class SharedItems {
           sentAt: r.sentAt || 0, days: r.days || 0, dueAt: r.dueAt, status: r.status,
         });
       }
+    } else if (kind === 'mark') {
+      this.readMarks(map);
     }
     return map;
+  }
+
+  readMarks(map) {
+    const { db } = this;
+    const emails = new Map(db.listAccounts().filter((a) => a.authType === 'resend').map((a) => [a.id, lower(a.email)]));
+    if (!emails.size) return;
+    const add = (accountId, remote, state) => {
+      const account = emails.get(accountId);
+      if (!account || !remote) return false;
+      const id = markId(account, remote);
+      const data = { account, remote, ...state };
+      if (this.journal.mark[id] || !untouched(data)) map.set(id, data);
+      return true;
+    };
+    let room = MAX_MARKS;
+    for (const m of db.sorted) {
+      if (room <= 0) break;
+      const role = MARK_ROLES.has(m.folderRole) ? m.folderRole : '';
+      if (add(m.accountId, m.remoteId, { seen: Boolean(m.read), flagged: Boolean(m.flagged), role })) room -= 1;
+    }
+    // Told by a phone about messages this computer has not listed yet.
+    for (const row of db.remoteMarks(MAX_MARKS)) add(row.account_id, row.remote_id, { seen: Boolean(row.seen), flagged: Boolean(row.flagged), role: row.role });
+    for (const row of db.goneRemotes(MAX_MARKS)) add(row.account_id, row.remote_id, { seen: true, flagged: false, role: 'gone' });
   }
 
   /** The Message-ID that starts a conversation; this database only keeps a fingerprint of it. */
@@ -101,7 +141,9 @@ class SharedItems {
         changed = true;
       }
       for (const [id, entry] of Object.entries(entries)) {
-        if (!entry.deleted && !items.has(id)) {
+        if (kind === 'mark') {
+          if (!items.has(id)) { delete entries[id]; changed = true; }
+        } else if (!entry.deleted && !items.has(id)) {
           // A reminder whose conversation left this computer is not a removed reminder.
           if (kind === 'reminder' && this.db.listReminders().some((r) => r.id === id)) continue;
           entries[id] = { at: Math.max(now, entry.at + 1), deleted: true };
@@ -120,8 +162,9 @@ class SharedItems {
     return crypto.createHmac('sha256', this.db.vault.key).update(JSON.stringify(data)).digest('base64url');
   }
 
-  /** Reminders belong to an account: only those of accounts this phone has. */
+  /** Reminders and marks belong to an account: only those of accounts this phone has. */
   allowed(kind, data, accounts) {
+    if (kind === 'mark') return this.db.listAccounts().some((a) => accounts.has(a.id) && lower(a.email) === data.account);
     return kind !== 'reminder' || accounts.has(data.accountId);
   }
 
@@ -163,8 +206,10 @@ class SharedItems {
       if (!times[id]) continue;
       const data = current.get(id);
       const at = Math.max(now, (this.journal[kind][id]?.at || 0) + 1);
-      this.journal[kind][id] = data ? { at, hash: this.hash(data), ...(data.root ? { root: data.root } : {}) } : { at, deleted: true };
       times[id] = at;
+      // As it arrived, or older than the window: nothing to keep.
+      if (kind === 'mark' && !data) continue;
+      this.journal[kind][id] = data ? { at, hash: this.hash(data), ...(data.root ? { root: data.root } : {}) } : { at, deleted: true };
     }
     this.save();
     return times;
@@ -196,7 +241,17 @@ class SharedItems {
       db.saveContact({ id, projectId: data.projectId || 'all', name: data.name, email: data.email, phone: data.phone, company: data.company, title: data.title || '', notes: data.note });
     } else if (kind === 'reminder') {
       this.writeReminder(id, data, accounts);
+    } else if (kind === 'mark') {
+      this.writeMark(id, data, accounts);
     }
+  }
+
+  writeMark(id, data, accounts) {
+    const email = lower(data.account);
+    const account = this.db.listAccounts().find((a) => a.authType === 'resend' && accounts.has(a.id) && lower(a.email) === email);
+    const role = data.role || '';
+    if (!account || !/^(in|sent):[\w-]{1,100}$/.test(data.remote || '') || id !== markId(email, data.remote) || (role && !MARK_ROLES.has(role))) throw new Error('Not a mark.');
+    this.db.setRemoteMark(account.id, data.remote, { seen: Boolean(data.seen), flagged: Boolean(data.flagged), role });
   }
 
   /** The phone may only speak for the accounts it has. */
@@ -228,6 +283,7 @@ class SharedItems {
 
   remove(kind, id, accounts) {
     const { db } = this;
+    if (kind === 'mark') throw new Error('A mark is never removed.');
     if (kind === 'project') db.deleteProject(id);
     else if (kind === 'signature') { this.assign(id, new Set(), new Set(db.listAccounts().map((a) => a.id))); db.deleteSignature(id); }
     else if (kind === 'template') db.setSecret('templates', (db.getSecret('templates') || []).filter((t) => t.id !== id));
@@ -247,4 +303,4 @@ class SharedItems {
   }
 }
 
-module.exports = { SharedItems, KINDS };
+module.exports = { SharedItems, KINDS, markId };

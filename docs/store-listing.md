@@ -43,12 +43,11 @@ Works with Gmail (app password), Outlook.com, Hotmail and Microsoft 365 (Sign in
 
 Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**What's new in this version (0.17.0):**
+**What's new in this version (0.17.3):**
 
-• Ready for your phone: Emargy Mail for Android is coming soon, and this version can already pair with it (Settings, Phones).
-• Pairing moves the accounts you choose to your phone, then keeps projects, signatures, templates, rules, reminders and contacts the same on both.
-• Private by design: the two devices talk directly on your own network, encrypted, with no server in between. You confirm the same number on both screens.
-• Unpair a phone at any time.
+• New mail in Promotions, Social and Updates is easy to notice: the tab gets a bold name, its own colour and a clear count.
+• Messages of Resend mailboxes keep the same read, star and folder state on this PC and on a paired phone.
+• Tab names are no longer cut off in a narrow list.
 
 **Features (one per line):**
 - Projects that group mailboxes by client or business
@@ -107,12 +106,11 @@ Open source under AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
 مفتوح المصدر بترخيص AGPL-3.0: github.com/tarikalkoht/emargy-mail
 
-**ما الجديد (0.17.0):**
+**ما الجديد (0.17.3):**
 
-• جاهز لموبايلك: تطبيق إيمارجي ميل لأندرويد قادم قريباً، وهذه النسخة تستطيع الارتباط به من الآن (الإعدادات ثم الموبايلات).
-• الربط ينقل الحسابات التي تختارها إلى موبايلك، ثم تبقى المشاريع والتواقيع والقوالب والقواعد والتذكيرات وجهات الاتصال متطابقة على الجهازين.
-• خصوصيتك أولاً: يتواصل الجهازان مباشرة عبر شبكتك، وكل شيء مشفّر، بلا أي خادم بينهما. وتؤكّد الرقم نفسه على الشاشتين.
-• يمكنك إلغاء ربط الموبايل في أي وقت.
+• صار البريد الجديد في الترويجية والاجتماعية والتحديثات واضحاً: اسم التبويب عريض وبلونه الخاص مع عدد ظاهر.
+• رسائل صناديق Resend تبقى بالحالة نفسها (مقروءة، بنجمة، في أي مجلد) على هذا الكمبيوتر وعلى الموبايل المرتبط.
+• لا تُقطع أسماء التبويبات في القائمة الضيقة.
 
 **الميزات:**
 - مشاريع تجمع صناديق البريد حسب العميل أو الشركة

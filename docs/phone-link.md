@@ -85,6 +85,7 @@ The phone decides. For every item it remembers the change time each side had whe
 - Changed on one side: copied to the other. Removing is a change.
 - Changed on both: the later one wins. The difference between the clocks is taken out with `now`; a tie goes to the computer.
 - Not in the computer's list and not marked as removed: left alone.
+- Known to one side only as "nothing to tell" (marks): the side that has something to tell sends it.
 - Refused by the computer (a project that still has accounts there): the next sync brings the computer's version back.
 
 The computer's database has no change times for these items, so it keeps a journal of keyed fingerprints, looked at every minute and before every exchange. Removed items are remembered for 180 days.
@@ -98,6 +99,9 @@ A phone sees reminders only of accounts it has. Its writes go through the same c
 | rules | rule |
 | reminders | reminder |
 | contacts | contact |
+| (always) | mark |
+
+A **mark** is the state of one Resend message (read, star, folder by role, or `gone`: deleted for good). Resend keeps no such state, so each device would otherwise have its own. Its id is the first 32 letters of `base64url(SHA256(address + " " + remote id))`, where the remote id is `in:<id>` or `sent:<id>`. Only the newest 3000 messages, only those that were ever changed, and only of accounts the phone has. A mark for a message the other side has not listed yet waits there until it is. `gone` is final. A computer older than 0.17.2 does not list the kind, and the phone then leaves it out.
 
 Shapes of items and accounts: top of `Pairing.kt` and `phoneItems.cjs`.
 

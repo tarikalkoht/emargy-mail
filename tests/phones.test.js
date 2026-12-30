@@ -9,7 +9,9 @@ const { createComputer } = require('./helpers/phone-computer.cjs');
 const phone = require('./helpers/phone.cjs');
 const { isLocalAddress, localAddresses } = require('../electron/phones.cjs');
 const { CODE_LETTERS, b64, findMark } = require('../electron/phoneCrypto.cjs');
+const { markId } = require('../electron/phoneItems.cjs');
 const { qrMatrix } = require('../electron/qr.cjs');
+const { tipIsDue } = await import('../src/lib/phoneTip.js');
 const translations = await import('../src/i18n.js');
 
 let computer;
@@ -26,14 +28,15 @@ async function open(options) {
   return { ...computer, status, port: computer.phones.port, square: phone.readSquare(computer.phones.pairing.qr) };
 }
 
-async function linked(accountIds) {
+async function linked(accountIds, prepare) {
   const c = await open();
+  const more = prepare?.(c) || [];
   const p = await phone.pair({ port: c.port, square: c.square });
   await until(() => c.phones.pairing.state === 'number');
   p.channel.write({ t: 'same', ok: true });
   c.phones.confirmPairing(true);
   const { preview } = await p.channel.read(5000);
-  p.channel.write({ t: 'import', accountIds: accountIds || [c.ids.office, c.ids.ms], texts: true, rules: true });
+  p.channel.write({ t: 'import', accountIds: [...(accountIds || [c.ids.office, c.ids.ms]), ...more], texts: true, rules: true });
   const moved = await p.channel.read(5000);
   p.channel.write({ t: 'done' });
   await until(() => c.phones.pairing.state === 'done');
@@ -237,6 +240,97 @@ describe('a linked phone', () => {
     }
     expect(refused + c.phones.recent.get([...c.phones.recent.keys()][0]).length).toBeGreaterThan(40);
     expect(c.phones.tooMany([...c.phones.recent.keys()][0])).toBe(true);
+  });
+});
+
+describe('the state of Resend messages', () => {
+  const mail = (uid, remoteId, extra) => ({
+    uid, remoteId, projectId: 'p', subject: `Letter ${uid}`, from: 'a@b.example', fromAddress: 'a@b.example', to: 'hello@brand.example', cc: '',
+    messageId: `<${uid}@b.example>`, dateValue: Date.now() - uid * 1000, read: false, flagged: false, preview: '', ...extra,
+  });
+  const id = (remote) => markId('hello@brand.example', remote);
+  let shop;
+  let folders;
+  const prepare = ({ db, ids }) => {
+    shop = db.createAccount({ projectId: ids.work, email: 'Hello@brand.example', provider: 'resend', authType: 'resend', apiKey: 're_key', resendMode: 'full' });
+    folders = Object.fromEntries(['inbox', 'sent', 'archive', 'junk', 'trash'].map((role) => [role, db.upsertFolder(shop, role, role, role)]));
+    db.insertMessages(folders.inbox, [mail(1, 'in:read', { read: true }), mail(2, 'in:new'), mail(3, 'in:star', { read: true, flagged: true })]);
+    db.insertMessages(folders.sent, [mail(1, 'sent:s', { read: true })]);
+    db.moveLocal(db.sorted.find((m) => m.remoteId === 'in:star').id, folders.archive.id);
+    db.forgetRemote(shop, 'in:gone');
+    return [shop];
+  };
+  const here = (c, remote) => c.db.sorted.find((m) => m.remoteId === remote);
+
+  it('goes along when pairing, only where there is something to tell', async () => {
+    const c = await linked(undefined, prepare);
+    expect(c.moved.items.mark.map((m) => [m.id, m.data.seen, m.data.flagged, m.data.role]).sort()).toEqual([
+      [id('in:read'), true, false, 'inbox'], [id('in:star'), true, true, 'archive'], [id('in:gone'), true, false, 'gone'],
+    ].sort());
+    expect(c.moved.items.mark[0].data.account).toBe('hello@brand.example');
+  });
+
+  it('is not shown to a phone without that account', async () => {
+    const c = await linked(undefined, (x) => { prepare(x); return []; });
+    expect(c.moved.items.mark).toEqual([]);
+    const s = await session(c);
+    expect((await s.ask({ t: 'list', kinds: ['mark'] })).kinds.mark).toEqual([]);
+    const put = await s.ask({ t: 'put', items: { mark: [{ id: id('in:new'), data: { account: 'hello@brand.example', remote: 'in:new', seen: true, flagged: false, role: 'inbox' } }] } });
+    expect(put.times.mark[id('in:new')]).toBe(0);
+    expect(here(c, 'in:new').read).toBe(false);
+    s.channel.close();
+  });
+
+  it('is taken over from the phone, also for messages that come later', async () => {
+    const c = await linked(undefined, prepare);
+    const s = await session(c);
+    const put = (remote, seen, flagged, role, itemId = id(remote)) => s.ask({ t: 'put', items: { mark: [{ id: itemId, updatedAt: 1, data: { account: 'hello@brand.example', remote, seen, flagged, role } }] } })
+      .then((answer) => answer.times.mark[itemId]);
+    expect(await put('in:new', true, true, 'trash')).toBeGreaterThan(0);
+    expect(here(c, 'in:new')).toMatchObject({ read: true, flagged: true, folderRole: 'trash' });
+    // Back to how it came: still told, or the phone would never learn it.
+    expect(await put('in:read', false, false, 'inbox')).toBeGreaterThan(0);
+    expect(here(c, 'in:read').read).toBe(false);
+    expect(await put('in:star', true, false, 'gone')).toBeGreaterThan(0);
+    expect(here(c, 'in:star')).toBeUndefined();
+    expect(c.db.knownRemoteIds(shop).has('in:star')).toBe(true);
+    // Deleted for good stays deleted.
+    expect(await put('in:gone', false, false, 'inbox')).toBe(0);
+    expect(await put('in:x', true, false, 'inbox', 'some-other-id')).toBe(0);
+    expect(await put('in:later', true, false, 'archive')).toBeGreaterThan(0);
+    const list = (await s.ask({ t: 'list', kinds: ['mark'] })).kinds.mark;
+    expect(list.map(([item]) => item)).toEqual(expect.arrayContaining(['in:new', 'in:read', 'in:star', 'in:gone', 'in:later'].map(id)));
+    expect(list.some(([, , deleted]) => deleted)).toBe(false);
+    expect(c.db.takeRemoteMarks(c.db.insertMessages(folders.inbox, [mail(9, 'in:later'), mail(10, 'in:plain')])).map((m) => [m.remoteId, m.read, m.folderRole])).toEqual([['in:later', true, 'archive'], ['in:plain', false, 'inbox']]);
+    // Nothing changed by that: the phone has nothing to fetch.
+    expect((await s.ask({ t: 'list', kinds: ['mark'] })).kinds.mark.sort()).toEqual(list.sort());
+    c.db.setSeen(here(c, 'in:plain').id, true);
+    expect((await s.ask({ t: 'get', want: { mark: [id('in:plain')] } })).items.mark).toEqual([]);
+    expect((await s.ask({ t: 'list', kinds: ['mark'] })).kinds.mark.map(([item]) => item)).toContain(id('in:plain'));
+    s.channel.close();
+  });
+});
+
+describe('the word about the Android app', () => {
+  const day = 24 * 60 * 60_000;
+  const now = 100 * day;
+  const status = { app: { square: {} }, phones: [] };
+
+  it('comes once, after three days, and only while no phone is paired', () => {
+    expect(tipIsDue({ status, saved: String(now - 3 * day), now })).toBe(true);
+    expect(tipIsDue({ status, saved: String(now - 2 * day), now })).toBe(false);
+    expect(tipIsDue({ status, saved: null, now })).toBe(false);
+    expect(tipIsDue({ status, saved: 'done', now })).toBe(false);
+    expect(tipIsDue({ status: { ...status, phones: [{}] }, saved: '1', now })).toBe(false);
+  });
+
+  it('says nothing while there is no address to download it from', async () => {
+    const c = await open({ app: '' });
+    expect(c.phones.status().app).toBe(null);
+    expect(tipIsDue({ status: c.phones.status(), saved: '1', now })).toBe(false);
+    await c.close();
+    const later = await open({ app: 'https://play.google.com/store/apps/details?id=com.emargy.mail' });
+    expect(later.phones.status().app.square.path).toMatch(/^M/);
   });
 });
 

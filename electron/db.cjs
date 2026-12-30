@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS reminders (
   data BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS remote_gone (account_id TEXT NOT NULL, remote_id TEXT NOT NULL, PRIMARY KEY (account_id, remote_id));
+CREATE TABLE IF NOT EXISTS remote_marks (account_id TEXT NOT NULL, remote_id TEXT NOT NULL, seen INTEGER NOT NULL, flagged INTEGER NOT NULL, role TEXT NOT NULL, PRIMARY KEY (account_id, remote_id));
 `;
 
 /**
@@ -406,6 +407,7 @@ class Database {
       this.db.prepare('DELETE FROM drafts WHERE account_id = ?').run(id);
       this.db.prepare('DELETE FROM outbox WHERE account_id = ?').run(id);
       this.db.prepare('DELETE FROM reminders WHERE account_id = ?').run(id);
+      this.db.prepare('DELETE FROM remote_marks WHERE account_id = ?').run(id);
       this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
     });
     this.loadReminderCache();
@@ -762,6 +764,55 @@ class Database {
 
   forgetRemote(accountId, remoteId) {
     if (remoteId) this.db.prepare('INSERT OR IGNORE INTO remote_gone (account_id, remote_id) VALUES (?, ?)').run(accountId, remoteId);
+  }
+
+  goneRemotes(limit) {
+    return this.db.prepare('SELECT account_id, remote_id FROM remote_gone ORDER BY rowid DESC LIMIT ?').all(limit);
+  }
+
+  /** States a phone told us for messages not listed here yet. */
+  remoteMarks(limit) {
+    return this.db.prepare('SELECT * FROM remote_marks ORDER BY rowid DESC LIMIT ?').all(limit);
+  }
+
+  /**
+   * The state of a provider message as the phone has it: read, starred, and the folder by its
+   * role ('gone': deleted for good, which nothing takes back). Returns the message's id, which
+   * changes when it moves, or null when there is no such message (any more).
+   */
+  setRemoteMark(accountId, remoteId, { seen, flagged, role }) {
+    const id = this.db.prepare('SELECT id FROM messages WHERE account_id = ? AND remote_id = ?').get(accountId, remoteId)?.id;
+    if (role === 'gone') {
+      this.forgetRemote(accountId, remoteId);
+      this.db.prepare('DELETE FROM remote_marks WHERE account_id = ? AND remote_id = ?').run(accountId, remoteId);
+      if (id) this.deleteMessage(id);
+      return null;
+    }
+    if (!id) {
+      if (this.db.prepare('SELECT 1 FROM remote_gone WHERE account_id = ? AND remote_id = ?').get(accountId, remoteId)) throw new Error('Message was deleted.');
+      this.db.prepare('INSERT OR REPLACE INTO remote_marks (account_id, remote_id, seen, flagged, role) VALUES (?, ?, ?, ?, ?)').run(accountId, remoteId, seen ? 1 : 0, flagged ? 1 : 0, role);
+      return null;
+    }
+    const header = this.getMessage(id);
+    if (header.read !== seen) this.setSeen(id, seen);
+    if (header.flagged !== flagged) this.setFlagged(id, flagged);
+    const folders = this.listFolders(accountId);
+    const target = role && role !== header.folderRole ? folders.find((f) => f.role === role) : null;
+    // The phone calls a folder it does not have "inbox".
+    const ownFolder = role === 'inbox' && !['sent', 'archive', 'junk', 'trash'].includes(header.folderRole);
+    return target && !ownFolder ? this.moveLocal(id, target.id) : id;
+  }
+
+  /** Messages that were just listed get the state a phone told us before; returns those still there. */
+  takeRemoteMarks(added) {
+    const find = this.db.prepare('SELECT * FROM remote_marks WHERE account_id = ? AND remote_id = ?');
+    const drop = this.db.prepare('DELETE FROM remote_marks WHERE account_id = ? AND remote_id = ?');
+    return added.map((message) => {
+      const mark = message.remoteId && find.get(message.accountId, message.remoteId);
+      if (!mark) return message;
+      drop.run(message.accountId, message.remoteId);
+      return this.headers.get(this.setRemoteMark(message.accountId, message.remoteId, { seen: Boolean(mark.seen), flagged: Boolean(mark.flagged), role: mark.role }));
+    }).filter(Boolean);
   }
 
   setSeenLocal(ids, seen) {

@@ -270,7 +270,7 @@ class ResendWorker {
     let uid = this.db.nextUid(folder.id);
     // Oldest first, so UIDs grow with time like on an IMAP server.
     const sorted = emails.map((e) => this.summary(e, kind, account)).sort((a, b) => a.dateValue - b.dateValue);
-    return this.db.insertMessages(folder, sorted.map((m) => ({ ...m, uid: uid++ })));
+    return this.db.takeRemoteMarks(this.db.insertMessages(folder, sorted.map((m) => ({ ...m, uid: uid++ }))));
   }
 
   syncNow() {

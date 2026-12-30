@@ -4,10 +4,10 @@
 
 **إيمارجي ميل** عميل بريد إلكتروني مفتوح المصدر، يحفظ بريدك على جهازك أولاً، ومصمم لإدارة عدة مشاريع وعدة حسابات بريد من مكان واحد.
 
-> **Status:** in active use, version **0.17.0**. Built with **Tauri 2 (Rust)**, **Node.js**, and **React 19**.
+> **Status:** in active use, version **0.17.3**. Built with **Tauri 2 (Rust)**, **Node.js**, and **React 19**.
 > Windows (NSIS installer and Microsoft Store) and Linux (AppImage, deb); legacy Electron shell retained for development and cross-platform builds.
 >
-> **الحالة:** قيد الاستخدام الفعلي، الإصدار **0.17.0**. مبني بـ **Tauri 2 (Rust)** و**Node.js** و**React 19**، ويعمل على ويندوز (مثبّت ومتجر مايكروسوفت) ولينكس.
+> **الحالة:** قيد الاستخدام الفعلي، الإصدار **0.17.3**. مبني بـ **Tauri 2 (Rust)** و**Node.js** و**React 19**، ويعمل على ويندوز (مثبّت ومتجر مايكروسوفت) ولينكس.
 
 ## What it does | ماذا يفعل
 

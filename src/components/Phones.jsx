@@ -149,7 +149,17 @@ export default function Phones({ t, language, onToast }) {
             <button className="button ghost small danger-text" onClick={() => setLeaving(phone)}>{t('unlinkPhone')}</button>
           </div>
         ))}
-        {!status.phones.length && <p className="muted empty-note">{t('noPhones')}</p>}
+        {!status.phones.length && !status.app && <p className="muted empty-note">{t('noPhones')}</p>}
+        {!status.phones.length && status.app && (
+          <div className="app-offer">
+            <Square square={status.app.square} label={t('getAndroidApp')} />
+            <div>
+              <strong>{t('getAndroidApp')}</strong>
+              <p className="section-hint">{t('getAndroidAppHint')}</p>
+              <button className="button ghost small" onClick={() => api.openHelp('androidApp').catch((e) => onToast(errorText(e), 'error'))}>{t('openGooglePlay')}</button>
+            </div>
+          </div>
+        )}
         {status.phones.length > 0 && <p className="section-hint phone-lost">{t('unlinkLost')}</p>}
         <div className="security-actions"><button className="button primary" onClick={start}><Plus size={15} />{t('pairPhone')}</button></div>
       </section>

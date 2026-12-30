@@ -377,6 +377,7 @@ function registerHandlers() {
       resendKeys: 'https://resend.com/api-keys',
       resendReceiving: 'https://resend.com/docs/dashboard/receiving/introduction',
       storePage: STORE_PAGE,
+      androidApp: ANDROID_APP,
     };
     if (!pages[key]) throw new Error('Unknown page.');
     return shell.openExternal(pages[key]);
@@ -626,6 +627,7 @@ const CATEGORY_LABELS = {
   en: { offer: 'Offer', government: 'Government', project: 'Project', invoice: 'Invoice', legal: 'Legal', meeting: 'Meeting', other: 'Important' },
 };
 
+const { ANDROID_APP } = require('./androidApp.cjs');
 const STORE_PAGE = 'ms-windows-store://pdp/?productid=9P80CNCHC1QX';
 let updateNotified = '';
 

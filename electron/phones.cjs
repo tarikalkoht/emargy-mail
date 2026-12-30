@@ -16,6 +16,7 @@ const {
 } = require('./phoneCrypto.cjs');
 const { SharedItems, KINDS } = require('./phoneItems.cjs');
 const { qrPath } = require('./qr.cjs');
+const { ANDROID_APP } = require('./androidApp.cjs');
 
 const VERSION = 1;
 const PORT = 47814;
@@ -59,7 +60,7 @@ class Refusal extends Error {
 
 class PhoneLink {
   constructor({
-    db, emit = () => {}, port = PORT, host = '0.0.0.0', name = os.hostname(), now = () => Date.now(), codeMs = CODE_MS, addresses = localAddresses,
+    db, emit = () => {}, port = PORT, host = '0.0.0.0', name = os.hostname(), now = () => Date.now(), codeMs = CODE_MS, addresses = localAddresses, app = ANDROID_APP,
   }) {
     this.db = db;
     this.emit = emit;
@@ -69,6 +70,7 @@ class PhoneLink {
     this.now = now;
     this.codeMs = codeMs;
     this.addresses = addresses;
+    this.app = app ? { square: qrPath(app) } : null;
     this.items = new SharedItems(db);
     this.phones = db.getSecret('phones') || [];
     this.pairing = null;
@@ -342,7 +344,7 @@ class PhoneLink {
   importTo(channel, request, { id, name, key }) {
     const wanted = new Set(Array.isArray(request.accountIds) ? request.accountIds.map(String) : []);
     const chosen = this.db.listAccounts({ withSecrets: true }).filter((a) => wanted.has(a.id));
-    const kinds = ['project', 'contact', ...(request.texts ? ['signature', 'template'] : []), ...(request.rules ? ['rule', 'reminder'] : [])];
+    const kinds = ['project', 'contact', 'mark', ...(request.texts ? ['signature', 'template'] : []), ...(request.rules ? ['rule', 'reminder'] : [])];
     this.items.refresh(this.now());
     const accounts = new Set(chosen.map((a) => a.id));
     const items = Object.fromEntries(kinds.map((kind) => [kind, this.items.get(kind, this.items.list(kind, accounts).filter(([, , deleted]) => !deleted).map(([itemId]) => itemId), accounts)]));
@@ -470,6 +472,7 @@ class PhoneLink {
     return {
       listening: Boolean(this.server),
       error: this.error,
+      app: this.app,
       phones: this.phones.map((p) => ({ id: p.id, name: p.name, linkedAt: p.linkedAt, lastSync: p.lastSync, accounts: this.accountNames(p) })),
       pairing: pairing && {
         state: pairing.state,

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { classNames } from '../lib/format';
 import { DRAG_TYPE } from './MessageList';
 import AccountAvatar from './AccountAvatar';
+import PhoneTip from './PhoneTip';
 
 const ROLE_ORDER = ['inbox', 'drafts', 'sent', 'archive', 'all', 'junk', 'trash', 'custom'];
 const ROLE_ICON = { inbox: Inbox, drafts: FileText, sent: Send, archive: Archive, all: Layers, junk: AlertOctagon, trash: Trash2, custom: Folder };
@@ -168,6 +169,7 @@ export default function Sidebar({ t, state, view, scope, expanded, onToggle, onO
         })}
       </div>
 
+      <PhoneTip t={t} onOpen={() => onView('settings-phones')} />
       <div className="nav-footer">
         <NavItem icon={Users} label={t('contacts')} active={view === 'contacts'} onClick={() => onView('contacts')} />
         <NavItem icon={Send} label={t('bulkTitle')} active={view === 'bulk'} onClick={() => onView('bulk')} />

@@ -200,6 +200,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 @keyframes pulse { 50% { opacity: 0.35; } }
 .add-account-line { display: flex; align-items: center; gap: 6px; height: 28px; padding-inline-start: 30px; border: 0; background: none; color: var(--muted); font-size: 13px; text-align: start; border-radius: 6px; }
 .add-account-line:hover { color: var(--accent); background: var(--surface-3); }
+
+.phone-tip { position: relative; border-radius: 10px; background: var(--accent-soft); margin-bottom: 6px; }
+.phone-tip-open { width: 100%; border: 0; background: none; cursor: pointer; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; padding-inline-end: 30px; border-radius: 10px; text-align: start; color: var(--ink); }
+.phone-tip-open svg { flex: none; margin-top: 2px; color: var(--accent); }
+.phone-tip-open span { display: grid; gap: 2px; min-width: 0; }
+.phone-tip-open small { color: var(--muted); line-height: 1.45; }
+.phone-tip-close { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; inset-block-start: 6px; inset-inline-end: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+.phone-tip-close:hover { background: var(--surface); color: var(--ink); }
+.app-offer { display: flex; align-items: center; gap: 18px; padding: 14px 0; }
+.app-offer .pair-square { width: 132px; height: 132px; flex: none; }
 .nav-footer { border-top: 1px solid var(--line); padding-top: 6px; display: grid; gap: 1px; }
 
 /* ---------- message list ---------- */
@@ -661,7 +671,7 @@ button.page-row-main:hover { background: var(--surface-2); border-radius: 10px; 
 .server-search.failed { background: var(--warn-soft); }
 
 /* ---------- inbox tabs (Primary, Promotions, Social, Updates) ---------- */
-.inbox-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); padding: 0 6px; }
+.inbox-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); border-bottom: 1px solid var(--line); padding: 0 6px; }
 .inbox-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; height: 42px; padding: 0 3px; border: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 500; min-width: 0; --tab: var(--tab-primary); }
 .inbox-tab svg { flex: none; }
 .inbox-tab span:not(.tab-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -671,8 +681,12 @@ button.page-row-main:hover { background: var(--surface-2); border-radius: 10px; 
 .inbox-tab:hover { color: var(--ink); background: var(--surface-2); }
 .inbox-tab::after { content: ''; position: absolute; inset-inline: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--tab); transform: scaleX(0); transition: transform .18s ease; }
 .inbox-tab.on { color: var(--tab); font-weight: 600; }
+/* New mail in a tab that is not open is easily overlooked. */
+.inbox-tab.news { font-weight: 700; }
+.inbox-tab.news:not(.on) { color: var(--ink); background: color-mix(in srgb, var(--tab) 13%, transparent); }
+.inbox-tab.news:not(.on):hover { background: color-mix(in srgb, var(--tab) 20%, transparent); }
 .inbox-tab.on::after { transform: scaleX(1); }
-.tab-count { flex: none; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tab); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.tab-count { flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--tab); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 :root[data-theme='dark'] .tab-count { color: #0b0f10; }
 
 /* ---------- right-click menu & folder picker (Windows 11 style) ---------- */

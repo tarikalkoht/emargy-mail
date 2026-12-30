@@ -142,7 +142,7 @@ export default function MessageList({
       {tabs && (
         <div className="inbox-tabs" role="tablist" aria-label={t('inboxTabs')}>
           {TABS.map(([key, Icon]) => (
-            <button key={key} role="tab" aria-selected={category === key} className={classNames('inbox-tab', `tab-${key}`, category === key && 'on')} onClick={() => onCategory(key)} title={t(`tab_hint_${key}`)}>
+            <button key={key} role="tab" aria-selected={category === key} className={classNames('inbox-tab', `tab-${key}`, category === key && 'on', tabs[key]?.unread > 0 && 'news')} onClick={() => onCategory(key)} title={t(`tab_hint_${key}`)}>
               {/* The unread count takes the icon's place, so the name has room in a narrow list. */}
               {tabs[key]?.unread > 0 ? <span className="tab-count">{tabs[key].unread > 99 ? '99+' : tabs[key].unread}</span> : <Icon size={15} />}
               <span>{t(`tab_${key}`)}</span>

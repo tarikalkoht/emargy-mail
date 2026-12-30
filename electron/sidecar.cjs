@@ -30,6 +30,7 @@ const { ReminderWatcher } = require('./reminders.cjs');
 const { selectNotifications, notificationText } = require('./notify.cjs');
 const { LocalMcpServer } = require('./mcp.cjs');
 const { PhoneLink } = require('./phones.cjs');
+const { ANDROID_APP } = require('./androidApp.cjs');
 
 const STORE_PAGE = 'ms-windows-store://pdp/?productid=9P80CNCHC1QX';
 
@@ -218,6 +219,7 @@ const HELP_PAGES = {
   resendKeys: 'https://resend.com/api-keys',
   resendReceiving: 'https://resend.com/docs/dashboard/receiving/introduction',
   storePage: STORE_PAGE,
+  androidApp: ANDROID_APP,
 };
 
 async function dispatch(channel, args = []) {
