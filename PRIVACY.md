@@ -4,6 +4,8 @@ Last updated: December 29, 2026
 
 Emargy Mail is a desktop email app made by Emargy LLC (Sheridan, Wyoming, United States). This policy explains what the app does with your information.
 
+The Android app has its own policy: [PRIVACY-ANDROID.md](PRIVACY-ANDROID.md).
+
 **In short:** Emargy LLC does not collect, receive or store your email, your passwords or anything else from the app. Your mail stays on your computer and with the email providers you connect.
 
 ## What stays on your computer
